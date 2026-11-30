@@ -1,0 +1,177 @@
+/**
+ * DEPÓSITO: stock, entradas (compras / inventario inicial), ajustes con motivo,
+ * botellas abiertas y historial de movimientos.
+ * El stock nunca se escribe directo: todo pasa por registrarMovimientos_().
+ */
+
+function puedeVerDeposito_(ctx) {
+  if (!ctx.esAdmin && !ctx.adminEventos.length) {
+    throw new AppError('No tiene permiso para ver el depósito.', 'FORBIDDEN');
+  }
+}
+
+/** Fracción válida de una botella abierta: mayor que 0 y menor que 1. */
+function fraccion_(v) {
+  const f = round4_(num_(v, 'Fracción de la botella', {}));
+  if (!(f > 0 && f < 1)) throw new AppError('La fracción de una botella abierta debe estar entre 0 y 1 (ej. 0.25, 0.5, 0.75).', 'VALIDATION');
+  return f;
+}
+
+function actionDepositoStock_(ctx) {
+  puedeVerDeposito_(ctx);
+  const filas = {};
+  Db.all('Deposito').forEach(function (d) { filas[d.producto_id] = d; });
+  const abiertas = {};
+  Db.all('BotellasAbiertas').forEach(function (b) {
+    if (b.ubicacion !== 'DEPOSITO' || b.estado !== 'DISPONIBLE') return;
+    (abiertas[b.producto_id] = abiertas[b.producto_id] || []).push({ id: b.id, fraccion: Number(b.fraccion), fecha: b.fecha });
+  });
+
+  const productos = Db.all('Productos').map(function (p) {
+    const f = filas[p.id];
+    const ab = (abiertas[p.id] || []).sort(function (a, b) { return a.fraccion - b.fraccion; });
+    const cantidad = f ? Number(f.cantidad || 0) : 0;
+    const abEquiv = round4_(ab.reduce(function (s, b) { return s + b.fraccion; }, 0));
+    return {
+      id: p.id, nombre: p.nombre, categoria: p.categoria, tipo: p.tipo, unidad: p.unidad,
+      presentacion: p.presentacion, tragos_por_botella: p.tragos_por_botella, activo: isTrue_(p.activo),
+      cantidad: cantidad, abiertas: ab, abiertas_equiv: abEquiv, total: round4_(cantidad + abEquiv),
+      actualizado_en: f ? f.actualizado_en : ''
+    };
+  }).filter(function (p) { return p.activo || p.total !== 0; })
+    .sort(function (a, b) { return String(a.tipo).localeCompare(b.tipo) || String(a.nombre).localeCompare(String(b.nombre), 'es'); });
+
+  return { productos: productos, serverTime: nowStr_() };
+}
+
+/**
+ * Entrada al depósito.
+ * data: { tipo: 'ENTRADA' (compra) | 'INICIAL', nota, items: [{ producto_id, cantidad }] }
+ */
+function actionDepositoEntrada_(ctx, d) {
+  requireAdmin_(ctx);
+  const tipo = d.tipo === 'INICIAL' ? 'INICIAL' : 'ENTRADA';
+  const items = Array.isArray(d.items) ? d.items : [];
+  if (!items.length) throw new AppError('Agregue al menos un producto.', 'VALIDATION');
+  const nota = String(d.nota || '').trim();
+
+  return withLock_(function () {
+    const vistos = {};
+    const movs = items.map(function (it) {
+      const p = Db.byId('Productos', it.producto_id);
+      if (!p) throw new AppError('Producto no encontrado.', 'VALIDATION');
+      if (!isTrue_(p.activo)) throw new AppError(p.nombre + ' está desactivado.', 'VALIDATION');
+      if (vistos[p.id]) throw new AppError(p.nombre + ' aparece dos veces. Sume las cantidades en una sola línea.', 'VALIDATION');
+      vistos[p.id] = true;
+      const cant = num_(it.cantidad, 'Cantidad de ' + p.nombre, { gt: 0, int: true });
+      return {
+        tipo: tipo, producto_id: p.id, cerradas: cant, origen: tipo === 'INICIAL' ? 'INVENTARIO_INICIAL' : 'COMPRA',
+        destino: 'DEPOSITO', ref_tipo: 'ENTRADA', motivo: nota
+      };
+    });
+    const ref = nextId_('ENT');
+    movs.forEach(function (m) { m.ref_id = ref; });
+    const rows = registrarMovimientos_(ctx, movs);
+    return { ref: ref, movimientos: rows.length };
+  });
+}
+
+/**
+ * Ajuste con motivo obligatorio.
+ * data.modo:
+ *  'cantidad'        → { producto_id, cantidad (entero con signo: +suma / −resta), motivo }
+ *  'abierta_nueva'   → { producto_id, fraccion, motivo }        agrega una botella abierta
+ *  'abierta_editar'  → { botella_id, fraccion, motivo }         corrige la fracción
+ *  'abierta_baja'    → { botella_id, motivo }                   la da de baja (rota, vacía, perdida)
+ */
+function actionDepositoAjuste_(ctx, d) {
+  requireAdmin_(ctx);
+  const motivo = String(d.motivo || '').trim();
+  if (!motivo) throw new AppError('Indique el motivo del ajuste.', 'VALIDATION');
+
+  return withLock_(function () {
+    const now = nowStr_();
+    const ref = nextId_('AJ');
+    const base = { tipo: 'AJUSTE', ref_tipo: 'AJUSTE', ref_id: ref, motivo: motivo };
+
+    if (d.modo === 'cantidad') {
+      const p = Db.byId('Productos', d.producto_id);
+      if (!p) throw new AppError('Producto no encontrado.', 'VALIDATION');
+      const c = num_(d.cantidad, 'Cantidad', { int: true });
+      if (c === 0) throw new AppError('La cantidad del ajuste no puede ser 0.', 'VALIDATION');
+      registrarMovimientos_(ctx, [Object.assign({}, base, {
+        producto_id: p.id, cerradas: c,
+        origen: c > 0 ? 'AJUSTE' : 'DEPOSITO', destino: c > 0 ? 'DEPOSITO' : 'AJUSTE'
+      })]);
+      return { ref: ref };
+    }
+
+    if (d.modo === 'abierta_nueva') {
+      const p = Db.byId('Productos', d.producto_id);
+      if (!p) throw new AppError('Producto no encontrado.', 'VALIDATION');
+      if (p.tipo !== 'BOTELLA') throw new AppError(p.nombre + ' no se controla por botella.', 'VALIDATION');
+      const f = fraccion_(d.fraccion);
+      const b = Db.insert('BotellasAbiertas', {
+        id: nextId_('BA'), producto_id: p.id, fraccion: f, ubicacion: 'DEPOSITO', estado: 'DISPONIBLE',
+        origen_cierre_id: '', fecha: now, actualizado_en: now
+      });
+      registrarMovimientos_(ctx, [Object.assign({}, base, {
+        producto_id: p.id, fraccion: f, botella_abierta_id: b.id, origen: 'AJUSTE', destino: 'DEPOSITO'
+      })]);
+      return { ref: ref, botella_id: b.id };
+    }
+
+    if (d.modo === 'abierta_editar' || d.modo === 'abierta_baja') {
+      const b = Db.byId('BotellasAbiertas', d.botella_id);
+      if (!b || b.ubicacion !== 'DEPOSITO' || b.estado !== 'DISPONIBLE') {
+        throw new AppError('Esa botella abierta ya no está disponible en el depósito.', 'VALIDATION');
+      }
+      const antes = Number(b.fraccion);
+      const nueva = d.modo === 'abierta_baja' ? 0 : fraccion_(d.fraccion);
+      const delta = round4_(nueva - antes);
+      if (delta === 0) throw new AppError('La fracción no cambió.', 'VALIDATION');
+      Db.update('BotellasAbiertas', b, d.modo === 'abierta_baja'
+        ? { estado: 'BAJA', actualizado_en: now }
+        : { fraccion: nueva, actualizado_en: now });
+      registrarMovimientos_(ctx, [Object.assign({}, base, {
+        producto_id: b.producto_id, fraccion: delta, botella_abierta_id: b.id,
+        origen: delta > 0 ? 'AJUSTE' : 'DEPOSITO', destino: delta > 0 ? 'DEPOSITO' : 'AJUSTE'
+      })]);
+      return { ref: ref };
+    }
+
+    throw new AppError('Tipo de ajuste no válido.', 'VALIDATION');
+  });
+}
+
+/**
+ * Historial de movimientos (más recientes primero).
+ * data: { producto_id?, tipo?, evento_id?, bar_id?, desde?, hasta? (yyyy-MM-dd), limite? }
+ */
+function actionMovimientosList_(ctx, d) {
+  requireAdmin_(ctx);
+  const limite = Math.min(Number(d.limite) || 200, 1000);
+  const prods = {};
+  Db.all('Productos').forEach(function (p) { prods[p.id] = p; });
+  const bares = {};
+  Db.all('Bares').forEach(function (b) { bares[b.id] = b.nombre; });
+
+  const out = [];
+  const movs = Db.all('Movimientos');
+  for (let i = movs.length - 1; i >= 0 && out.length < limite; i--) {
+    const m = movs[i];
+    if (d.producto_id && m.producto_id !== d.producto_id) continue;
+    if (d.tipo && m.tipo !== d.tipo) continue;
+    if (d.evento_id && m.evento_id !== d.evento_id) continue;
+    if (d.bar_id && m.bar_id !== d.bar_id) continue;
+    if (d.desde && String(m.fecha).slice(0, 10) < d.desde) continue;
+    if (d.hasta && String(m.fecha).slice(0, 10) > d.hasta) continue;
+    const o = limpio_(m);
+    o.producto_nombre = prods[m.producto_id] ? prods[m.producto_id].nombre : m.producto_id;
+    o.producto_tipo = prods[m.producto_id] ? prods[m.producto_id].tipo : '';
+    o.origen_nombre = bares[m.origen] || m.origen;
+    o.destino_nombre = bares[m.destino] || m.destino;
+    out.push(o);
+  }
+  return out;
+}

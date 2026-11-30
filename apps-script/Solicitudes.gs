@@ -1,0 +1,196 @@
+/**
+ * SOLICITUDES DE REPOSICIÓN (tipo comanda)
+ * Cajera pide → admin del evento despacha (puede cambiar cantidades) o rechaza.
+ * Estados: PENDIENTE → DESPACHADA | RECHAZADA | CANCELADA (la cajera la anula antes de que la atiendan).
+ * Lo despachado se registra como REPOSICION: sale del depósito y suma a lo entregado al bar.
+ */
+
+function detalleSolicitudes_(ids) {
+  const set = {};
+  ids.forEach(function (id) { set[id] = []; });
+  const prods = {};
+  Db.all('Productos').forEach(function (p) { prods[p.id] = p; });
+  Db.all('SolicitudDetalle').forEach(function (d) {
+    if (!set[d.solicitud_id]) return;
+    const p = prods[d.producto_id] || {};
+    set[d.solicitud_id].push({
+      producto_id: d.producto_id, nombre: p.nombre || d.producto_id, tipo: p.tipo, unidad: p.unidad, presentacion: p.presentacion,
+      cant_pedida: Number(d.cant_pedida), cant_despachada: d.cant_despachada === '' ? null : Number(d.cant_despachada)
+    });
+  });
+  return set;
+}
+
+function solicitudPublica_(s, detalle, bares) {
+  const o = limpio_(s);
+  o.bar_nombre = bares[s.bar_id] || s.bar_id;
+  o.items = detalle[s.id] || [];
+  o.parcial = s.estado === 'DESPACHADA' && o.items.some(function (i) { return i.cant_despachada !== i.cant_pedida; });
+  return o;
+}
+
+/** Cajera crea una solicitud. data: { bar_id, items:[{producto_id, cantidad}], nota } */
+function actionSolicitudesCrear_(ctx, d) {
+  return withLock_(function () {
+    const bar = requireCajera_(ctx, d.bar_id);
+    barOperable_(bar.id);
+    const items = Array.isArray(d.items) ? d.items : [];
+    const vistos = {};
+    const lineas = [];
+    items.forEach(function (it) {
+      const p = Db.byId('Productos', it.producto_id);
+      if (!p || !isTrue_(p.activo)) throw new AppError('Producto no disponible.', 'VALIDATION');
+      const c = num_(it.cantidad, 'Cantidad de ' + p.nombre, { min: 0, int: true });
+      if (c === 0) return;
+      if (c > 999) throw new AppError('Cantidad demasiado alta para ' + p.nombre + '.', 'VALIDATION');
+      if (vistos[p.id]) throw new AppError(p.nombre + ' aparece dos veces.', 'VALIDATION');
+      vistos[p.id] = true;
+      lineas.push({ producto_id: p.id, cant_pedida: c });
+    });
+    if (!lineas.length) throw new AppError('Agregue al menos un producto a la solicitud.', 'VALIDATION');
+
+    const s = Db.insert('Solicitudes', {
+      id: nextId_('SOL'), evento_id: bar.evento_id, bar_id: bar.id, estado: 'PENDIENTE',
+      nota: String(d.nota || '').trim().slice(0, 300),
+      solicitado_por: ctx.email, solicitado_nombre: ctx.nombre, solicitado_en: nowStr_(),
+      atendido_por: '', atendido_nombre: '', atendido_en: '', motivo_rechazo: '', nota_despacho: ''
+    });
+    Db.insertMany('SolicitudDetalle', lineas.map(function (l) {
+      return { solicitud_id: s.id, producto_id: l.producto_id, cant_pedida: l.cant_pedida, cant_despachada: '' };
+    }));
+    bumpVersion_(bar.evento_id);
+    return { id: s.id };
+  });
+}
+
+/**
+ * Lista solicitudes.
+ * data: { bar_id } (cajera de ese bar o admin del evento) | { evento_id } (admin del evento)
+ *       estado? , limite? (atendidas más recientes; las pendientes siempre vienen todas)
+ * Para admins incluye `deposito`: stock disponible por producto y botellas abiertas (para decidir el despacho).
+ */
+function actionSolicitudesListar_(ctx, d) {
+  let filtro;
+  let esAdminEv;
+  if (d.bar_id) {
+    const bar = requireAccesoBar_(ctx, d.bar_id);
+    esAdminEv = esAdminEvento_(ctx, bar.evento_id);
+    filtro = function (s) { return s.bar_id === bar.id; };
+  } else {
+    requireAdminEvento_(ctx, d.evento_id);
+    esAdminEv = true;
+    filtro = function (s) { return s.evento_id === d.evento_id; };
+  }
+  const limite = Math.min(Number(d.limite) || 30, 200);
+  const todas = Db.all('Solicitudes').filter(filtro);
+  const pendientes = todas.filter(function (s) { return s.estado === 'PENDIENTE'; });
+  const atendidas = todas.filter(function (s) { return s.estado !== 'PENDIENTE'; })
+    .sort(function (a, b) { return String(b.atendido_en || b.solicitado_en).localeCompare(String(a.atendido_en || a.solicitado_en)); })
+    .slice(0, limite);
+  const lista = pendientes.concat(atendidas);
+  const detalle = detalleSolicitudes_(lista.map(function (s) { return s.id; }));
+  const bares = {};
+  Db.all('Bares').forEach(function (b) { bares[b.id] = b.nombre; });
+
+  const out = {
+    pendientes: pendientes.sort(function (a, b) { return String(a.solicitado_en).localeCompare(String(b.solicitado_en)); })
+      .map(function (s) { return solicitudPublica_(s, detalle, bares); }),
+    atendidas: atendidas.map(function (s) { return solicitudPublica_(s, detalle, bares); }),
+    serverTime: nowStr_()
+  };
+  if (esAdminEv) {
+    const dep = {};
+    Db.all('Deposito').forEach(function (r) { dep[r.producto_id] = { cantidad: Number(r.cantidad || 0), abiertas: [] }; });
+    Db.all('BotellasAbiertas').forEach(function (b) {
+      if (b.ubicacion !== 'DEPOSITO' || b.estado !== 'DISPONIBLE') return;
+      (dep[b.producto_id] = dep[b.producto_id] || { cantidad: 0, abiertas: [] }).abiertas.push({ id: b.id, fraccion: Number(b.fraccion) });
+    });
+    out.deposito = dep;
+  }
+  return out;
+}
+
+/** Cantidad de pendientes por evento (para avisos en el inicio). */
+function actionSolicitudesResumen_(ctx) {
+  const visibles = {};
+  ctx.eventos.forEach(function (e) { if (esAdminEvento_(ctx, e.id)) visibles[e.id] = 0; });
+  Db.all('Solicitudes').forEach(function (s) {
+    if (s.estado === 'PENDIENTE' && s.evento_id in visibles) visibles[s.evento_id]++;
+  });
+  return visibles;
+}
+
+function solicitudPendiente_(id) {
+  const s = Db.byId('Solicitudes', id);
+  if (!s) throw new AppError('Solicitud no encontrada.', 'NOT_FOUND');
+  if (s.estado !== 'PENDIENTE') {
+    throw new AppError('Esta solicitud ya fue ' + s.estado.toLowerCase() + (s.atendido_nombre ? ' por ' + s.atendido_nombre : '') + '.', 'YA_ATENDIDA');
+  }
+  return s;
+}
+
+/**
+ * Despacho. data: { id, items:[{producto_id, cantidad}], abiertas:[botella_id], nota }
+ * Las cantidades pueden diferir de lo pedido (incluso 0 en alguna línea).
+ */
+function actionSolicitudesDespachar_(ctx, d) {
+  return withLock_(function () {
+    const s = solicitudPendiente_(d.id);
+    requireAdminEvento_(ctx, s.evento_id);
+    const o = barOperable_(s.bar_id);
+    const lineas = Db.all('SolicitudDetalle').filter(function (x) { return x.solicitud_id === s.id; });
+    const cant = {};
+    (d.items || []).forEach(function (it) { cant[it.producto_id] = it.cantidad; });
+    Object.keys(cant).forEach(function (pid) {
+      if (!lineas.some(function (l) { return l.producto_id === pid; })) throw new AppError('Producto que no está en la solicitud.', 'VALIDATION');
+    });
+    const items = lineas.map(function (l) {
+      const v = cant[l.producto_id] === undefined ? l.cant_pedida : cant[l.producto_id];
+      return { producto_id: l.producto_id, cantidad: v === '' ? 0 : v };
+    });
+
+    // Mueve inventario (valida stock; todo o nada). Lanza si no hay nada que despachar.
+    moverInventarioBar_(ctx, {
+      tipo: 'REPOSICION', bar: o.bar, ev: o.ev, items: items, abiertas: d.abiertas || [],
+      ref_tipo: 'SOLICITUD', ref_id: s.id, motivo: String(d.nota || '').trim()
+    });
+
+    lineas.forEach(function (l) {
+      const it = items.find(function (i) { return i.producto_id === l.producto_id; });
+      Db.update('SolicitudDetalle', l, { cant_despachada: Number(it.cantidad) });
+    });
+    Db.update('Solicitudes', s, {
+      estado: 'DESPACHADA', atendido_por: ctx.email, atendido_nombre: ctx.nombre, atendido_en: nowStr_(),
+      nota_despacho: String(d.nota || '').trim().slice(0, 300)
+    });
+    bumpVersion_(s.evento_id);
+    return { id: s.id, estado: 'DESPACHADA' };
+  });
+}
+
+/** data: { id, motivo } */
+function actionSolicitudesRechazar_(ctx, d) {
+  return withLock_(function () {
+    const s = solicitudPendiente_(d.id);
+    requireAdminEvento_(ctx, s.evento_id);
+    Db.update('Solicitudes', s, {
+      estado: 'RECHAZADA', atendido_por: ctx.email, atendido_nombre: ctx.nombre, atendido_en: nowStr_(),
+      motivo_rechazo: String(d.motivo || '').trim().slice(0, 300)
+    });
+    bumpVersion_(s.evento_id);
+    return { id: s.id, estado: 'RECHAZADA' };
+  });
+}
+
+/** La cajera anula su propia solicitud mientras sigue pendiente. */
+function actionSolicitudesCancelar_(ctx, d) {
+  return withLock_(function () {
+    const s = solicitudPendiente_(d.id);
+    requireCajera_(ctx, s.bar_id);
+    Db.update('Solicitudes', s, {
+      estado: 'CANCELADA', atendido_por: ctx.email, atendido_nombre: ctx.nombre, atendido_en: nowStr_()
+    });
+    bumpVersion_(s.evento_id);
+    return { id: s.id, estado: 'CANCELADA' };
+  });
+}

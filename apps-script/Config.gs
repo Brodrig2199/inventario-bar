@@ -1,0 +1,20 @@
+/**
+ * CONFIGURACIÓN DEL BACKEND
+ * Debe coincidir con docs/config.js (mismo CLIENT_ID).
+ */
+const CONFIG = {
+  // ID de cliente OAuth (tipo "Aplicación web") creado en Google Cloud Console.
+  CLIENT_ID: 'PEGAR_AQUI_TU_CLIENT_ID.apps.googleusercontent.com',
+
+  // ID de la hoja de cálculo. Vacío = usa la hoja a la que está vinculado este script.
+  SPREADSHEET_ID: '',
+
+  // Zona horaria para registrar fechas legibles en las hojas.
+  ZONA_HORARIA: 'America/Puerto_Rico',
+
+  // Segundos máximos que una petición espera el candado antes de responder "ocupado".
+  LOCK_TIMEOUT_MS: 20000,
+
+  // Segundos que se cachea el contexto de permisos de un usuario (se invalida al cambiar asignaciones).
+  CTX_CACHE_SEG: 300
+};

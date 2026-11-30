@@ -1,0 +1,220 @@
+// Panel del administrador de evento: cola de solicitudes en vivo (con aviso), bares y lo entregado.
+// Cierres en la Etapa 5.
+import { call } from '../api.js';
+import { $, $$, esc, render, toast, fmtFecha, fmtNum, fmtFrac, fmtMoney, badge, modal, sonidoActivo, setSonido, beep, hace, tituloContador } from '../ui.js';
+import { verEntregado } from './entregado.js';
+
+const ESTADO_TXT = { DESPACHADA: 'Despachada', RECHAZADA: 'Rechazada', CANCELADA: 'Cancelada' };
+
+export function vistaEvento(state, ev) {
+  document.getElementById('ctx-label').textContent = ev.nombre;
+  const v = { primera: true, pendientes: new Map(), deposito: {}, serverTime: '' };
+
+  render(`
+    <section class="page">
+      ${state.me.esAdmin ? `<a class="back-link" href="#/eventos/${esc(ev.id)}">‹ Gestión del evento</a>` : ''}
+      <div class="page-head">
+        <div>
+          <h1>${esc(ev.nombre)}</h1>
+          <p class="muted">${esc(ev.tipo_actividad || '')} · ${fmtFecha(ev.fecha)}${ev.lugar ? ' · ' + esc(ev.lugar) : ''}</p>
+        </div>
+        <label class="switch" title="Sonido al llegar una solicitud">
+          <input type="checkbox" id="sonido" ${sonidoActivo() ? 'checked' : ''}>
+          <span>🔔 Sonido</span>
+        </label>
+      </div>
+
+      <h2>Solicitudes pendientes <span class="contador" id="n-pend">0</span></h2>
+      <div id="pendientes" class="sol-cola"><div class="tabla-vacia">Cargando…</div></div>
+
+      <details class="card" id="atendidas-box">
+        <summary><strong>Atendidas recientes</strong></summary>
+        <div id="atendidas"></div>
+      </details>
+
+      <h2>Bares</h2>
+      <div class="grid-bares grid-bares-lg" id="bares"><div class="tabla-vacia">Cargando…</div></div>
+
+      <a class="list-item" href="#/deposito" style="margin-top:1rem">
+        <div><strong>📦 Stock del depósito</strong><small>Consulta del inventario disponible para reponer</small></div>
+        <span class="chev">›</span>
+      </a>
+      <a class="list-item" href="#/reportes?ev=${esc(ev.id)}" style="margin-top:.6rem">
+        <div><strong>📊 Ventas del evento</strong><small>Por bar y por producto, según los cierres</small></div>
+        <span class="chev">›</span>
+      </a>
+    </section>`);
+  $('#sonido').addEventListener('change', e => setSonido(e.target.checked));
+
+  /* ---------- Solicitudes ---------- */
+  function tarjetaPendiente(s) {
+    return `
+      <div class="sol-card sol-pendiente" data-sol="${esc(s.id)}">
+        <div class="sol-head">
+          <div><strong class="sol-bar">${esc(s.bar_nombre)}</strong> <small class="muted">· ${esc(s.solicitado_nombre)}</small></div>
+          <small class="muted" data-hace="${esc(s.solicitado_en)}">${esc(hace(s.solicitado_en, v.serverTime))}</small>
+        </div>
+        ${s.nota ? `<p class="sol-nota">“${esc(s.nota)}”</p>` : ''}
+        <table class="despacho">
+          <thead><tr><th>Producto</th><th class="num">Pidió</th><th class="num">Depósito</th><th class="num">Despachar</th></tr></thead>
+          <tbody>${s.items.map(i => {
+            const dep = v.deposito[i.producto_id] || { cantidad: 0, abiertas: [] };
+            return `<tr>
+              <td>${esc(i.nombre)}
+                ${i.tipo === 'BOTELLA' && dep.abiertas.length ? `<div class="abiertas-sel"><small>+ abiertas del depósito:</small>${dep.abiertas.map(b => `<button type="button" class="chip chip-sm" data-ab="${esc(b.id)}">${fmtFrac(b.fraccion)}</button>`).join(' ')}</div>` : ''}</td>
+              <td class="num">${fmtNum(i.cant_pedida)}</td>
+              <td class="num ${dep.cantidad < i.cant_pedida ? 'neg' : ''}" data-dep="${esc(i.producto_id)}">${fmtNum(dep.cantidad)}</td>
+              <td class="num"><input class="cant" type="number" min="0" step="1" inputmode="numeric" data-prod="${esc(i.producto_id)}"
+                value="${Math.min(i.cant_pedida, Math.max(0, dep.cantidad))}" aria-label="Despachar ${esc(i.nombre)}"></td>
+            </tr>`;
+          }).join('')}</tbody>
+        </table>
+        <div class="sol-acciones">
+          <input class="nota-desp" maxlength="300" placeholder="Nota para la cajera (opcional)" aria-label="Nota del despacho">
+          <button class="btn" data-rechazar="${esc(s.id)}">Rechazar</button>
+          <button class="btn btn-primary" data-despachar="${esc(s.id)}">Despachar</button>
+        </div>
+      </div>`;
+  }
+
+  function pintarPendientes(lista) {
+    const cont = $('#pendientes');
+    if (!cont) return;
+    const ids = new Set(lista.map(s => s.id));
+    // Quitar las que ya no están pendientes (sin tocar las que el admin está editando)
+    $$('[data-sol]', cont).forEach(el => { if (!ids.has(el.dataset.sol)) el.remove(); });
+    const nuevas = [];
+    lista.forEach(s => {
+      if (!cont.querySelector(`[data-sol="${CSS.escape(s.id)}"]`)) {
+        cont.insertAdjacentHTML('beforeend', tarjetaPendiente(s));
+        if (!v.primera && !v.pendientes.has(s.id)) nuevas.push(s);
+      }
+      v.pendientes.set(s.id, s);
+    });
+    [...v.pendientes.keys()].forEach(id => { if (!ids.has(id)) v.pendientes.delete(id); });
+    // Refrescar datos vivos de las existentes: tiempo y depósito
+    $$('[data-hace]', cont).forEach(el => { el.textContent = hace(el.dataset.hace, v.serverTime); });
+    $$('[data-dep]', cont).forEach(el => {
+      const dep = v.deposito[el.dataset.dep] || { cantidad: 0 };
+      el.textContent = fmtNum(dep.cantidad);
+    });
+    $('.tabla-vacia', cont)?.remove();
+    if (!lista.length) cont.innerHTML = '<div class="tabla-vacia">No hay solicitudes pendientes. ✔</div>';
+    $('#n-pend').textContent = lista.length;
+    $('#n-pend').classList.toggle('on', lista.length > 0);
+    tituloContador(lista.length);
+
+    if (nuevas.length) {
+      nuevas.forEach(s => cont.querySelector(`[data-sol="${CSS.escape(s.id)}"]`)?.classList.add('nueva'));
+      toast(`Nueva solicitud de ${nuevas.map(s => s.bar_nombre).join(', ')}`, 'warn', 6000);
+      if (sonidoActivo()) beep();
+    }
+    v.primera = false;
+  }
+
+  function pintarAtendidas(lista) {
+    $('#atendidas').innerHTML = lista.length ? `<div class="list">${lista.map(s => `
+      <div class="list-item" style="align-items:flex-start">
+        <div>
+          <strong>${esc(s.bar_nombre)}</strong> ${badge(s.estado, ESTADO_TXT[s.estado] || s.estado)}${s.parcial ? ' <span class="badge badge-info">Ajustada</span>' : ''}
+          <small>${s.items.map(i => `${esc(i.nombre)} ${s.estado === 'DESPACHADA' ? (i.cant_despachada === i.cant_pedida ? fmtNum(i.cant_pedida) : `${fmtNum(i.cant_pedida)}→${fmtNum(i.cant_despachada)}`) : fmtNum(i.cant_pedida)}`).join(' · ')}</small>
+          <small>Pidió ${esc(s.solicitado_nombre)} ${esc(fmtFecha(s.solicitado_en))} · ${s.estado === 'CANCELADA' ? 'cancelada' : `${s.estado === 'DESPACHADA' ? 'despachó' : 'rechazó'} ${esc(s.atendido_nombre)} ${esc(fmtFecha(s.atendido_en))}`}</small>
+          ${s.motivo_rechazo ? `<small>Motivo: ${esc(s.motivo_rechazo)}</small>` : ''}
+        </div>
+      </div>`).join('')}</div>` : '<p class="muted">Aún no hay solicitudes atendidas.</p>';
+  }
+
+  async function cargarSolicitudes() {
+    try {
+      const r = await call('solicitudes.listar', { evento_id: ev.id, limite: 20 });
+      v.deposito = r.deposito || {};
+      v.serverTime = r.serverTime;
+      pintarPendientes(r.pendientes);
+      pintarAtendidas(r.atendidas);
+    } catch (e) {
+      if (v.primera) $('#pendientes').innerHTML = `<div class="tabla-vacia">${esc(e.message)}</div>`;
+    }
+  }
+
+  $('#pendientes').addEventListener('click', async e => {
+    const ab = e.target.closest('[data-ab]');
+    if (ab) { ab.classList.toggle('on'); return; }
+    const card = e.target.closest('[data-sol]');
+    if (!card) return;
+    const id = card.dataset.sol;
+    const btnD = e.target.closest('[data-despachar]');
+    const btnR = e.target.closest('[data-rechazar]');
+    if (btnD) {
+      const items = $$('.cant', card).map(i => ({ producto_id: i.dataset.prod, cantidad: i.value === '' ? 0 : Number(i.value) }));
+      const abiertas = $$('[data-ab].on', card).map(b => b.dataset.ab);
+      if (items.some(i => !Number.isInteger(i.cantidad) || i.cantidad < 0)) return toast('Las cantidades deben ser enteros de 0 en adelante.', 'warn');
+      if (!items.some(i => i.cantidad > 0) && !abiertas.length) return toast('Todo está en 0. Si no puede despachar, use Rechazar.', 'warn');
+      btnD.disabled = true; btnD.classList.add('busy');
+      try {
+        await call('solicitudes.despachar', { id, items, abiertas, nota: $('.nota-desp', card).value });
+        toast(`Despachado a ${v.pendientes.get(id)?.bar_nombre || 'bar'}`, 'ok');
+        card.remove();
+      } catch (err) {
+        toast(err.message, 'err', 6000);
+      } finally {
+        btnD.disabled = false; btnD.classList.remove('busy');
+      }
+      cargarSolicitudes();
+    }
+    if (btnR) {
+      const s = v.pendientes.get(id);
+      modal({
+        titulo: `Rechazar solicitud de ${s?.bar_nombre || ''}`,
+        html: `<label class="field"><span>Motivo (la cajera lo verá)</span><input name="motivo" maxlength="300" placeholder="Ej. no hay stock, ya se envió"></label>`,
+        submit: 'Rechazar', peligro: true,
+        async onSubmit(d) {
+          await call('solicitudes.rechazar', { id, motivo: d.motivo });
+          toast('Solicitud rechazada', 'ok');
+          card.remove();
+          cargarSolicitudes();
+        }
+      });
+    }
+  });
+  $('#pendientes').addEventListener('input', e => {
+    if (!e.target.classList.contains('cant')) return;
+    const dep = v.deposito[e.target.dataset.prod]?.cantidad ?? 0;
+    e.target.classList.toggle('invalido', Number(e.target.value) > dep);
+  });
+
+  /* ---------- Bares ---------- */
+  async function cargarBares() {
+    try {
+      const d = await call('eventos.get', { id: ev.id });
+      $('#bares').innerHTML = d.bares.map(b => `
+        <div class="bar-card">
+          <div class="bar-card-head"><strong>${esc(b.nombre)}</strong>${badge(b.estado)}</div>
+          <small class="muted">Cajeras</small>
+          <div class="personas">${b.cajeras.map(c => `<span class="persona"><span><strong>${esc(c.nombre || c.email)}</strong>${c.nombre ? `<small>${esc(c.email)}</small>` : ''}</span></span>`).join('') || '<span class="muted">Sin cajeras.</span>'}</div>
+          ${b.cierre ? `<div class="bar-cierre">Venta <strong>${fmtMoney(b.cierre.total_venta)}</strong>${b.cierre.diferencia !== null ? ` · <span class="${b.cierre.diferencia < 0 ? 'neg' : b.cierre.diferencia > 0 ? 'pos' : ''}">dif. ${fmtMoney(b.cierre.diferencia)}</span>` : ''}<small>Cerró ${esc(b.cierre.cerrado_nombre)} · ${esc(fmtFecha(b.cierre.cerrado_en))}</small></div>` : ''}
+          <div class="bar-acciones">
+            <button class="btn btn-sm" data-entregado="${esc(b.id)}" data-nombre="${esc(b.nombre)}">Lo entregado</button>
+            ${b.estado === 'CERRADO'
+              ? `<a class="btn btn-sm" href="#/cierre/${esc(b.id)}">Ver cierre</a>`
+              : `<a class="btn btn-sm btn-primary" href="#/cierre/${esc(b.id)}">Cerrar bar</a>`}
+          </div>
+        </div>`).join('') || '<p class="muted">Este evento no tiene bares.</p>';
+    } catch (e) {
+      $('#bares').innerHTML = `<div class="tabla-vacia">${esc(e.message)}</div>`;
+    }
+  }
+  $('#bares').addEventListener('click', e => {
+    const b = e.target.closest('[data-entregado]');
+    if (b) verEntregado(b.dataset.entregado, `Lo entregado – ${b.dataset.nombre}`);
+  });
+
+  cargarSolicitudes();
+  cargarBares();
+  return {
+    refresh: c => {
+      if (c.includes(ev.id) || c.includes('global')) cargarSolicitudes();
+      if (c.includes(ev.id) || c.includes('permisos')) cargarBares();
+    },
+    salir: () => tituloContador(0)
+  };
+}

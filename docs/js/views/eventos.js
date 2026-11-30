@@ -1,0 +1,205 @@
+// Eventos (admin general): lista, crear/editar, bares, personal y acceso a la asignación de inventario.
+import { call } from '../api.js';
+import { $, esc, render, toast, fmtFecha, badge, modal, isModalOpen, confirmar, conBoton } from '../ui.js';
+import { verEntregado } from './entregado.js';
+
+const TIPOS_ACT = ['Boda', 'Quinceañero', 'Corporativo', 'Cumpleaños', 'Festival', 'Concierto', 'Graduación'];
+const hoy = () => new Date().toLocaleDateString('en-CA');
+
+/* ======================= Lista ======================= */
+export function vistaEventos() {
+  document.getElementById('ctx-label').textContent = 'Eventos';
+  const v = { eventos: [], finalizados: false };
+  render(`
+    <section class="page">
+      <a class="back-link" href="#/admin">‹ Administración</a>
+      <div class="page-head">
+        <h1>Eventos</h1>
+        <button class="btn btn-primary" id="nuevo">+ Nuevo evento</button>
+      </div>
+      <div class="toolbar"><label class="switch"><input type="checkbox" id="fin"><span>Ver finalizados</span></label></div>
+      <div id="lista" class="list"><div class="tabla-vacia">Cargando…</div></div>
+    </section>`);
+
+  async function cargar() {
+    try {
+      v.eventos = await call('eventos.list', { incluirFinalizados: v.finalizados });
+      $('#lista').innerHTML = v.eventos.length ? v.eventos.map(e => `
+        <a class="list-item" href="#/eventos/${esc(e.id)}">
+          <div>
+            <strong>${esc(e.nombre)}</strong>
+            <small>${esc(e.tipo_actividad || 'Evento')} · ${fmtFecha(e.fecha)}${e.lugar ? ' · ' + esc(e.lugar) : ''}</small>
+            <small>${e.n_bares} bar(es)${e.n_bares_cerrados ? ` (${e.n_bares_cerrados} cerrados)` : ''} · ${e.n_admins} admin(s) · ${e.n_cajeras} cajera(s)</small>
+          </div>
+          ${badge(e.estado)}
+        </a>`).join('') : '<div class="tabla-vacia">No hay eventos. Cree el primero.</div>';
+    } catch (e) { $('#lista').innerHTML = `<div class="tabla-vacia">${esc(e.message)}</div>`; }
+  }
+
+  $('#fin').addEventListener('change', e => { v.finalizados = e.target.checked; cargar(); });
+  $('#nuevo').addEventListener('click', () => formEvento(null, ev => { location.hash = `#/eventos/${ev.id}`; }));
+  cargar();
+  return { refresh: c => { if (!isModalOpen() && c.some(k => k === 'global')) cargar(); } };
+}
+
+function formEvento(ev, alGuardar) {
+  const nuevo = !ev;
+  ev = ev || { fecha: hoy() };
+  modal({
+    titulo: nuevo ? 'Nuevo evento' : 'Editar evento',
+    html: `
+      <label class="field"><span>Nombre</span><input name="nombre" required maxlength="80" value="${esc(ev.nombre || '')}" placeholder="Ej. Boda Pérez"></label>
+      <div class="row2">
+        <label class="field"><span>Tipo de actividad</span><input name="tipo_actividad" list="tipos-act" maxlength="40" value="${esc(ev.tipo_actividad || '')}">
+          <datalist id="tipos-act">${TIPOS_ACT.map(t => `<option value="${esc(t)}">`).join('')}</datalist></label>
+        <label class="field"><span>Fecha</span><input name="fecha" type="date" required value="${esc(ev.fecha || '')}"></label>
+      </div>
+      <label class="field"><span>Lugar</span><input name="lugar" maxlength="80" value="${esc(ev.lugar || '')}"></label>
+      ${nuevo ? `<label class="field"><span>Cantidad de bares</span><input name="n_bares" type="number" min="0" max="30" step="1" value="2" inputmode="numeric">
+        <small>Se crean como "Bar 1", "Bar 2"… Luego puede renombrarlos, agregar o quitar.</small></label>` : ''}`,
+    submit: nuevo ? 'Crear evento' : 'Guardar',
+    async onSubmit(d) {
+      const r = await call('eventos.save', { ...d, id: ev.id });
+      toast(nuevo ? 'Evento creado' : 'Evento actualizado', 'ok');
+      alGuardar(r);
+    }
+  });
+}
+
+/* ======================= Detalle ======================= */
+export function vistaEventoAdmin(state, eventoId) {
+  document.getElementById('ctx-label').textContent = 'Evento';
+  let data = null;
+  render(`<section class="page" id="pg"><a class="back-link" href="#/eventos">‹ Eventos</a><div class="tabla-vacia">Cargando…</div></section>`);
+
+  async function cargar() {
+    try {
+      data = await call('eventos.get', { id: eventoId });
+      pintar();
+    } catch (e) {
+      $('#pg').innerHTML = `<a class="back-link" href="#/eventos">‹ Eventos</a><div class="card narrow"><p class="alert alert-err">${esc(e.message)}</p></div>`;
+    }
+  }
+
+  const persona = a => `
+    <span class="persona">
+      <span><strong>${esc(a.nombre || a.email)}</strong>${a.nombre ? `<small>${esc(a.email)}</small>` : '<small>aún no ha iniciado sesión</small>'}</span>
+      ${!fin() ? `<button class="x" data-quitar="${esc(a.id)}" data-email="${esc(a.email)}" title="Quitar" aria-label="Quitar ${esc(a.email)}">×</button>` : ''}
+    </span>`;
+  const fin = () => data.evento.estado === 'FINALIZADO';
+  const formEmail = (rol, barId = '') => fin() ? '' : `
+    <form class="add-email" data-rol="${rol}" data-bar="${esc(barId)}">
+      <input type="email" name="email" list="usuarios-dl" placeholder="correo@gmail.com" required aria-label="Correo">
+      <button class="btn btn-sm" type="submit">Agregar</button>
+    </form>`;
+
+  function pintar() {
+    const ev = data.evento;
+    document.getElementById('ctx-label').textContent = ev.nombre;
+    $('#pg').innerHTML = `
+      <a class="back-link" href="#/eventos">‹ Eventos</a>
+      <div class="page-head">
+        <div>
+          <h1>${esc(ev.nombre)} ${badge(ev.estado)}</h1>
+          <p class="muted">${esc(ev.tipo_actividad || 'Evento')} · ${fmtFecha(ev.fecha, { conAnio: true })}${ev.lugar ? ' · ' + esc(ev.lugar) : ''}</p>
+        </div>
+        <div class="toolbar" style="margin:0">
+          ${fin() ? '' : `<a class="btn btn-primary" href="#/evento/${esc(ev.id)}">Panel de solicitudes</a>`}
+          <button class="btn" id="editar">Editar</button>
+          <select id="estado" aria-label="Estado del evento" style="width:auto">
+            ${['PLANIFICADO', 'ACTIVO', 'FINALIZADO'].map(s => `<option value="${s}" ${s === ev.estado ? 'selected' : ''}>${s[0] + s.slice(1).toLowerCase()}</option>`).join('')}
+          </select>
+        </div>
+      </div>
+      <datalist id="usuarios-dl">${(data.usuarios || []).map(u => `<option value="${esc(u.email)}">${esc(u.nombre)}</option>`).join('')}</datalist>
+
+      <div class="card">
+        <h2>Administradores del evento</h2>
+        <p class="muted" style="margin-top:-.5rem">Aprueban solicitudes y hacen los cierres de este evento.</p>
+        <div class="personas">${data.admins.map(persona).join('') || '<span class="muted">Nadie asignado.</span>'}</div>
+        ${formEmail('ADMIN_EVENTO')}
+      </div>
+
+      <h2>Bares ${fin() ? '' : '<button class="btn btn-sm" id="nuevo-bar">+ Agregar bar</button>'}</h2>
+      <div class="grid-bares grid-bares-lg">
+        ${data.bares.map(b => `
+          <div class="bar-card">
+            <div class="bar-card-head">
+              <strong>${esc(b.nombre)}</strong>
+              <span>${badge(b.estado)}
+                ${fin() ? '' : `<button class="icon-btn" data-renombrar="${esc(b.id)}" title="Renombrar" aria-label="Renombrar ${esc(b.nombre)}">✎</button>
+                <button class="icon-btn" data-borrar="${esc(b.id)}" title="Eliminar" aria-label="Eliminar ${esc(b.nombre)}">🗑</button>`}</span>
+            </div>
+            <small class="muted">Cajeras</small>
+            <div class="personas">${b.cajeras.map(persona).join('') || '<span class="muted">Sin cajeras.</span>'}</div>
+            ${formEmail('CAJERA', b.id)}
+            <div class="bar-acciones">
+              ${b.estado === 'ABIERTO' && !fin() ? `<a class="btn btn-sm btn-primary" href="#/asignar/${esc(b.id)}">Asignar inventario</a>` : ''}
+              <button class="btn btn-sm" data-entregado="${esc(b.id)}" data-nombre="${esc(b.nombre)}">Lo entregado</button>
+              <a class="btn btn-sm" href="#/cierre/${esc(b.id)}">${b.estado === 'CERRADO' ? 'Ver cierre' : 'Cierre'}</a>
+            </div>
+          </div>`).join('') || '<p class="muted">Este evento no tiene bares.</p>'}
+      </div>`;
+  }
+
+  // Delegación de eventos sobre la página
+  const pg = $('#pg');
+  pg.addEventListener('submit', async e => {
+    const f = e.target.closest('.add-email');
+    if (!f) return;
+    e.preventDefault();
+    const btn = f.querySelector('button');
+    await conBoton(btn, async () => {
+      try {
+        await call('asignaciones.add', { evento_id: eventoId, bar_id: f.dataset.bar, rol: f.dataset.rol, email: f.email.value });
+        toast(`${f.email.value} asignado`, 'ok');
+        await cargar();
+      } catch (err) { toast(err.message, 'err', 5000); }
+    });
+  });
+  pg.addEventListener('click', async e => {
+    const t = e.target.closest('button');
+    if (!t || !data) return;
+    if (t.id === 'editar') return formEvento(data.evento, cargar);
+    if (t.id === 'nuevo-bar') return formBar({ evento_id: eventoId }, cargar);
+    if (t.dataset.renombrar) return formBar(data.bares.find(b => b.id === t.dataset.renombrar), cargar);
+    if (t.dataset.entregado) return verEntregado(t.dataset.entregado, `Lo entregado – ${t.dataset.nombre}`);
+    if (t.dataset.borrar) {
+      const b = data.bares.find(x => x.id === t.dataset.borrar);
+      if (!(await confirmar('Eliminar bar', `¿Eliminar ${b.nombre}? Solo es posible si todavía no recibió inventario.`, { submit: 'Eliminar', peligro: true }))) return;
+      try { await call('bares.delete', { id: b.id }); toast('Bar eliminado', 'ok'); cargar(); } catch (err) { toast(err.message, 'err', 5000); }
+    }
+    if (t.dataset.quitar) {
+      if (!(await confirmar('Quitar acceso', `${t.dataset.email} dejará de ver este evento/bar de inmediato.`, { submit: 'Quitar', peligro: true }))) return;
+      try { await call('asignaciones.remove', { id: t.dataset.quitar }); toast('Acceso retirado', 'ok'); cargar(); } catch (err) { toast(err.message, 'err'); }
+    }
+  });
+  pg.addEventListener('change', async e => {
+    if (e.target.id !== 'estado') return;
+    const nuevo = e.target.value;
+    const msg = nuevo === 'FINALIZADO'
+      ? 'El personal dejará de ver este evento. Solo se puede si todos los bares con inventario están cerrados.'
+      : `El evento pasará a ${nuevo.toLowerCase()}.`;
+    if (!(await confirmar('Cambiar estado', msg))) { e.target.value = data.evento.estado; return; }
+    try { await call('eventos.estado', { id: eventoId, estado: nuevo }); toast('Estado actualizado', 'ok'); cargar(); } catch (err) {
+      toast(err.message, 'err', 6000);
+      e.target.value = data.evento.estado;
+    }
+  });
+
+  cargar();
+  return { conservar: true, refresh: c => { if (!isModalOpen() && !document.activeElement?.matches('input') && c.some(k => k === eventoId || k === 'permisos')) cargar(); } };
+}
+
+function formBar(bar, alGuardar) {
+  modal({
+    titulo: bar.id ? `Renombrar ${bar.nombre}` : 'Agregar bar',
+    html: `<label class="field"><span>Nombre del bar</span><input name="nombre" required maxlength="40" value="${esc(bar.nombre || '')}" placeholder="Ej. Bar 3, Bar VIP"></label>`,
+    submit: bar.id ? 'Guardar' : 'Agregar',
+    async onSubmit(d) {
+      await call('bares.save', { id: bar.id, evento_id: bar.evento_id, nombre: d.nombre });
+      toast('Bar guardado', 'ok');
+      alGuardar();
+    }
+  });
+}

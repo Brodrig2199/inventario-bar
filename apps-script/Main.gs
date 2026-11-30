@@ -1,0 +1,122 @@
+/**
+ * PUNTO DE ENTRADA DEL WEB APP
+ * El frontend hace POST (Content-Type: text/plain) con cuerpo JSON:
+ *   { "action": "auth.me", "token": "<ID token de Google>", "data": { ... } }
+ * Respuesta: { ok: true, data } | { ok: false, error, code }
+ */
+
+/**
+ * Tabla de acciones. Cada handler recibe (ctx, data). Los permisos se validan dentro de cada handler.
+ * Es una función (no una constante) porque Apps Script carga los archivos en orden y los handlers
+ * viven en otros archivos que pueden cargarse después de este.
+ */
+function routes_() {
+  return {
+  'auth.me': actionMe_,
+  'poll': actionPoll_,
+  // Etapa 2
+  'productos.list': actionProductosList_,
+  'productos.save': actionProductosSave_,
+  'productos.toggle': actionProductosToggle_,
+  'deposito.stock': actionDepositoStock_,
+  'deposito.entrada': actionDepositoEntrada_,
+  'deposito.ajuste': actionDepositoAjuste_,
+  'movimientos.list': actionMovimientosList_,
+  // Etapa 3
+  'eventos.list': actionEventosList_,
+  'eventos.get': actionEventosGet_,
+  'eventos.save': actionEventosSave_,
+  'eventos.estado': actionEventosEstado_,
+  'bares.save': actionBaresSave_,
+  'bares.delete': actionBaresDelete_,
+  'asignaciones.add': actionAsignacionesAdd_,
+  'asignaciones.remove': actionAsignacionesRemove_,
+  'admins.list': actionAdminsList_,
+  'admins.add': actionAdminsAdd_,
+  'admins.remove': actionAdminsRemove_,
+  'inventario.asignar': actionInventarioAsignar_,
+  'inventario.bar': actionInventarioBar_,
+  // Etapa 4
+  'solicitudes.crear': actionSolicitudesCrear_,
+  'solicitudes.listar': actionSolicitudesListar_,
+  'solicitudes.resumen': actionSolicitudesResumen_,
+  'solicitudes.despachar': actionSolicitudesDespachar_,
+  'solicitudes.rechazar': actionSolicitudesRechazar_,
+  'solicitudes.cancelar': actionSolicitudesCancelar_,
+  // Etapa 5
+  'cierres.preview': actionCierresPreview_,
+  'cierres.confirmar': actionCierresConfirmar_,
+  'cierres.reabrir': actionCierresReabrir_,
+  'cierres.get': actionCierresGet_,
+  'reportes.ventas': actionReportesVentas_
+  };
+}
+
+function doPost(e) {
+  let out;
+  try {
+    const body = e && e.postData && e.postData.contents ? e.postData.contents : '{}';
+    let req;
+    try {
+      req = JSON.parse(body);
+    } catch (err) {
+      throw new AppError('Petición mal formada.', 'BAD_REQUEST');
+    }
+    const routes = routes_();
+    const handler = Object.prototype.hasOwnProperty.call(routes, req.action) ? routes[req.action] : null;
+    if (!handler) throw new AppError('Acción desconocida: ' + req.action, 'BAD_ACTION');
+
+    const ident = verifyIdToken_(req.token);
+    const ctx = buildContext_(ident);
+    if (!tieneAcceso_(ctx)) {
+      throw new AppError('El correo ' + ctx.email + ' no tiene una asignación activa. Pida acceso al administrador.', 'NO_ACCESS');
+    }
+    out = { ok: true, data: handler(ctx, req.data || {}, ident) };
+  } catch (err) {
+    if (err instanceof AppError) {
+      out = { ok: false, error: err.message, code: err.code };
+    } else {
+      console.error(err && err.stack ? err.stack : err);
+      out = { ok: false, error: 'Error interno: ' + (err && err.message ? err.message : err), code: 'INTERNAL' };
+    }
+  }
+  return ContentService.createTextOutput(JSON.stringify(out)).setMimeType(ContentService.MimeType.JSON);
+}
+
+/** Útil para comprobar que el Web App está publicado (abrir la URL en el navegador). */
+function doGet() {
+  return ContentService.createTextOutput(JSON.stringify({ ok: true, servicio: 'Inventario Bar API' }))
+    .setMimeType(ContentService.MimeType.JSON);
+}
+
+/* ---------- Acciones de la Etapa 1 ---------- */
+
+/** Perfil del usuario, sus roles y los eventos/bares que puede ver. */
+function actionMe_(ctx, data, ident) {
+  touchUsuario_(ident);
+  return {
+    email: ctx.email,
+    nombre: ctx.nombre,
+    foto: ctx.foto,
+    esAdmin: ctx.esAdmin,
+    eventos: ctx.eventos,
+    empresa: getConfigValue_('nombre_empresa') || 'Servicio de Bar',
+    serverTime: nowStr_()
+  };
+}
+
+/** Polling liviano: solo versiones. El cliente recarga datos cuando una versión cambia. */
+function actionPoll_(ctx) {
+  const props = PropertiesService.getScriptProperties().getProperties();
+  const versiones = {
+    global: Number(props['v:global'] || 0),
+    permisos: Number(props['v:permisos'] || 0)
+  };
+  ctx.eventos.forEach(function (ev) { versiones[ev.id] = Number(props['v:' + ev.id] || 0); });
+  return { serverTime: nowStr_(), versiones: versiones };
+}
+
+function getConfigValue_(clave) {
+  const r = Db.byId('Config', clave, 'clave');
+  return r ? r.valor : null;
+}

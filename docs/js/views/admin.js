@@ -1,0 +1,83 @@
+// Panel del administrador general.
+import { call } from '../api.js';
+import { esc, render, fmtFecha, badge } from '../ui.js';
+
+const MODULOS = [
+  { icono: '🧾', titulo: 'Productos', sub: 'Por unidad y por botella', href: '#/productos' },
+  { icono: '📦', titulo: 'Depósito', sub: 'Stock, entradas, ajustes y abiertas', href: '#/deposito' },
+  { icono: '🎉', titulo: 'Eventos y bares', sub: 'Eventos, bares, personal y asignación de inventario', href: '#/eventos' },
+  { icono: '👥', titulo: 'Administradores', sub: 'Quién tiene acceso total', href: '#/admins' },
+  { icono: '📊', titulo: 'Reportes de venta', sub: 'Por evento, por bar y por producto', href: '#/reportes' },
+  { icono: '🧮', titulo: 'Movimientos', sub: 'Historial completo de inventario', href: '#/movimientos' }
+];
+
+export function vistaAdmin(state) {
+  document.getElementById('ctx-label').textContent = 'Administración general';
+  const eventos = state.me.eventos;
+  render(`
+    <section class="page">
+      <h1>Administración general</h1>
+
+      <div class="grid-modulos">
+        ${MODULOS.map(m => m.href ? `
+          <a class="modulo" href="${m.href}">
+            <span class="modulo-icon">${m.icono}</span>
+            <strong>${esc(m.titulo)}</strong>
+            <small>${esc(m.sub)}</small>
+          </a>` : `
+          <div class="modulo disabled" title="Disponible en la etapa ${m.etapa}">
+            <span class="modulo-icon">${m.icono}</span>
+            <strong>${esc(m.titulo)}</strong>
+            <small>${esc(m.sub)}</small>
+            <span class="badge badge-muted">Etapa ${m.etapa}</span>
+          </div>`).join('')}
+      </div>
+
+      <h2>Eventos activos</h2>
+      ${eventos.length ? `
+        <div class="list">
+          ${eventos.map(ev => `
+            <div class="list-item">
+              <div>
+                <strong>${esc(ev.nombre)}</strong> ${badge(ev.estado)}
+                <small>${esc(ev.tipo_actividad || '')} · ${fmtFecha(ev.fecha)} · ${ev.bares.length} bar(es)</small>
+              </div>
+              <div class="toolbar" style="margin:0">
+                <a class="btn btn-sm" href="#/eventos/${esc(ev.id)}">Gestionar</a>
+                <a class="btn btn-sm btn-primary" href="#/evento/${esc(ev.id)}">Solicitudes <b class="contador" data-pend="${esc(ev.id)}" hidden></b></a>
+              </div>
+            </div>`).join('')}
+        </div>` : '<p class="muted">No hay eventos activos.</p>'}
+
+      ${accesoHtml(state.me)}
+    </section>`);
+
+  async function cargarPendientes() {
+    try {
+      const r = await call('solicitudes.resumen');
+      document.querySelectorAll('[data-pend]').forEach(el => {
+        const n = r[el.dataset.pend] || 0;
+        el.hidden = !n;
+        el.textContent = n;
+        el.classList.toggle('on', n > 0);
+      });
+    } catch { /* se reintenta en el próximo ciclo */ }
+  }
+  cargarPendientes();
+  return { refresh: c => { if (c.length) cargarPendientes(); } };
+}
+
+/** Resumen de permisos (útil para verificar la Etapa 1). */
+export function accesoHtml(me) {
+  const roles = [];
+  if (me.esAdmin) roles.push('Administrador general');
+  me.eventos.forEach(ev => {
+    if (ev.esAdminEvento) roles.push(`Admin de evento: ${ev.nombre}`);
+    ev.bares.filter(b => b.esCajera).forEach(b => roles.push(`Cajera: ${b.nombre} – ${ev.nombre}`));
+  });
+  return `
+    <details class="card acceso">
+      <summary>Mi acceso (${esc(me.email)})</summary>
+      <ul>${roles.map(r => `<li>${esc(r)}</li>`).join('')}</ul>
+    </details>`;
+}
