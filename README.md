@@ -80,7 +80,7 @@ El sitio se publica en **Render** como *Static Site*, tomando la carpeta `docs/`
 3. Agregue **esa URL exacta** (sin barra final) en los *Orígenes de JavaScript autorizados* del ID de cliente (paso 2).
 4. Cada `push` a `main` vuelve a publicar el sitio automáticamente.
 
-> También funciona en GitHub Pages (*Settings → Pages → `main` / `/docs`*). Use uno solo para no confundir a las cajeras con dos direcciones.
+> GitHub Pages está desactivado a propósito, para que exista una sola dirección. Si algún día se quiere usar, se activa en *Settings → Pages → `main` / `/docs`*.
 
 ### Probar en su computadora
 
