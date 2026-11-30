@@ -4,7 +4,7 @@
  */
 const CONFIG = {
   // ID de cliente OAuth (tipo "Aplicación web") creado en Google Cloud Console.
-  CLIENT_ID: 'PEGAR_AQUI_TU_CLIENT_ID.apps.googleusercontent.com',
+  CLIENT_ID: '1049549360873-7dpcltev0ck50k8rqpf0qtdp5j8g0f1r.apps.googleusercontent.com',
 
   // ID de la hoja de cálculo. Vacío = usa la hoja a la que está vinculado este script.
   SPREADSHEET_ID: '',

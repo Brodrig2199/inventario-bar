@@ -7,7 +7,7 @@ window.APP_CONFIG = {
   WEBAPP_URL: 'https://script.google.com/macros/s/PEGAR_AQUI_ID_DE_IMPLEMENTACION/exec',
 
   // ID de cliente OAuth (tipo "Aplicación web") de Google Cloud Console
-  CLIENT_ID: 'PEGAR_AQUI_TU_CLIENT_ID.apps.googleusercontent.com',
+  CLIENT_ID: '1049549360873-7dpcltev0ck50k8rqpf0qtdp5j8g0f1r.apps.googleusercontent.com',
 
   // Solo como referencia: el frontend NUNCA accede a la hoja directamente.
   SPREADSHEET_ID: 'PEGAR_AQUI_ID_DE_LA_HOJA',
