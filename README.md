@@ -1,10 +1,11 @@
 # Inventario Bar
 
 Gestión de inventario para servicio de bar en eventos.
-Frontend estático (GitHub Pages, PWA) + backend en Google Apps Script + Google Sheets como base de datos.
+Frontend estático (Render Static Site, PWA) + backend en Google Apps Script + Google Sheets como base de datos.
 
 ```
-docs/          sitio estático (GitHub Pages publica esta carpeta)
+docs/          sitio estático (Render publica esta carpeta)
+render.yaml    configuración del Static Site en Render
   config.js    ← ÚNICO archivo de configuración del frontend
 apps-script/   código del backend (se copia al editor de Apps Script)
   Config.gs    ← configuración del backend (mismo CLIENT_ID)
@@ -43,7 +44,7 @@ Decisiones: el admin general (dueño) gestiona el personal y la asignación inic
 3. **Credenciales → Crear credenciales → ID de cliente de OAuth**:
    - Tipo: **Aplicación web**.
    - **Orígenes de JavaScript autorizados**:
-     - `https://SU-USUARIO.github.io` (sin barra final ni ruta)
+     - la URL del sitio en Render, por ejemplo `https://inventario-bar.onrender.com` (sin barra final ni ruta)
      - `http://localhost` y `http://localhost:8080` (para probar en su computadora)
    - No hace falta "URI de redireccionamiento".
 4. Copie el **ID de cliente** (termina en `.apps.googleusercontent.com`) y péguelo en:
@@ -69,12 +70,17 @@ Al recargar la hoja aparece el menú **Inventario**, con las mismas funciones y 
 
 > **Al cambiar el código del backend:** *Implementar → Administrar implementaciones → ✏️ → Versión: Nueva versión → Implementar*. Así se mantiene la misma URL. Si crea una implementación nueva, la URL cambia.
 
-### 5. Publicar el sitio en GitHub Pages
+### 5. Publicar el sitio en Render (Static Site)
 
-1. Cree un repositorio en GitHub y suba esta carpeta (rama `main`).
-2. En el repositorio: **Settings → Pages → Build and deployment → Source: Deploy from a branch → Branch: `main` / carpeta `/docs` → Save**.
-3. Cada `push` a `main` vuelve a publicar `docs/` automáticamente (tarda 1–2 minutos).
-   El sitio queda en `https://SU-USUARIO.github.io/NOMBRE-REPO/`.
+El sitio se publica en **Render** como *Static Site*, tomando la carpeta `docs/` del repositorio de GitHub. No necesita compilación.
+
+1. En <https://dashboard.render.com> entre a **New → Blueprint** y elija el repositorio `inventario-bar`. Render lee `render.yaml` y crea el Static Site solo.
+   - O a mano: **New → Static Site** → repositorio `inventario-bar` → *Branch* `main` → *Build Command* vacío → *Publish Directory* `docs`.
+2. Render le da una URL del tipo `https://inventario-bar.onrender.com`. Puede ser otra si ese nombre ya está tomado; también admite dominio propio.
+3. Agregue **esa URL exacta** (sin barra final) en los *Orígenes de JavaScript autorizados* del ID de cliente (paso 2).
+4. Cada `push` a `main` vuelve a publicar el sitio automáticamente.
+
+> También funciona en GitHub Pages (*Settings → Pages → `main` / `/docs`*). Use uno solo para no confundir a las cajeras con dos direcciones.
 
 ### Probar en su computadora
 

@@ -1,0 +1,24 @@
+# Render "Static Site": publica la carpeta docs/ tal cual (sin compilación).
+# En Render: New → Blueprint → elegir este repositorio (o New → Static Site con los mismos valores).
+services:
+  - type: web
+    runtime: static
+    name: inventario-bar
+    branch: main
+    buildCommand: ""
+    staticPublishPath: ./docs
+    autoDeploy: true
+    headers:
+      # El service worker y la configuración siempre se revisan (para que las actualizaciones lleguen enseguida)
+      - path: /sw.js
+        name: Cache-Control
+        value: no-cache
+      - path: /config.js
+        name: Cache-Control
+        value: no-cache
+      - path: /*
+        name: X-Content-Type-Options
+        value: nosniff
+      - path: /*
+        name: Referrer-Policy
+        value: strict-origin-when-cross-origin
