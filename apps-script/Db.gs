@@ -28,11 +28,15 @@ const SCHEMA = {
   SolicitudDetalle: ['solicitud_id', 'producto_id', 'cant_pedida', 'cant_despachada'],
   Cierres: ['id', 'evento_id', 'bar_id', 'version', 'estado', 'total_venta', 'dinero_reportado', 'diferencia',
     'observaciones', 'cerrado_por', 'cerrado_nombre', 'cerrado_en', 'anulado_por', 'anulado_nombre', 'anulado_en',
-    'motivo_anulacion'],
+    'motivo_anulacion', 'venta_contado', 'venta_credito', 'valor_cortesias', 'valor_personal', 'valor_merma',
+    'fondo', 'efectivo', 'efectivo_desglose', 'tarjeta', 'yappy', 'movil_pago', 'gastos_json', 'gastos_total'],
   CierreDetalle: ['cierre_id', 'producto_id', 'tipo', 'entregado_inicial', 'entregado_reposicion', 'entregado_total',
     'dev_cerradas', 'dev_fracciones', 'dev_total', 'vendido', 'tragos_por_botella', 'tragos_vendidos',
     'precio_aplicado', 'monto', 'unidades_por_venta', 'paquetes_vendidos', 'unidades_sueltas',
-    'costo_unitario', 'costo_total'],
+    'costo_unitario', 'costo_total', 'consumo', 'merma', 'cortesias', 'botellas_completas', 'precio_botella'],
+  // Cortesías, consumo de personal y cuentas por cobrar de cada cierre (para "Cuentas y regalías")
+  CierreConsumos: ['cierre_id', 'evento_id', 'bar_id', 'tipo', 'persona', 'producto_id', 'cantidad', 'medida', 'equiv',
+    'precio_unitario', 'valor'],
   // Precios de venta por evento (bar_id vacío) o excepción por bar. Campo vacío = usa el precio base del producto.
   PreciosEvento: ['evento_id', 'bar_id', 'producto_id', 'precio_unidad', 'unidades_por_venta', 'precio_trago',
     'precio_botella', 'actualizado_por', 'actualizado_en'],
@@ -40,10 +44,10 @@ const SCHEMA = {
 };
 
 /** Columnas que se guardan como texto plano (evita que Sheets convierta ids/fechas). */
-const TEXT_COL_RE = /^(id|.*_id|fecha|.*_en|email|.*_por|clave|valor|dev_fracciones|detalle_json)$/;
+const TEXT_COL_RE = /^(id|.*_id|fecha|.*_en|email|.*_por|clave|dev_fracciones|.*_json|efectivo_desglose|persona)$/;
 
 /** Hojas que nadie debe editar a mano (solo el sistema). */
-const PROTECTED_SHEETS = ['Deposito', 'BotellasAbiertas', 'Movimientos', 'Cierres', 'CierreDetalle', 'Bitacora'];
+const PROTECTED_SHEETS = ['Deposito', 'BotellasAbiertas', 'Movimientos', 'Cierres', 'CierreDetalle', 'CierreConsumos', 'Bitacora'];
 
 class AppError extends Error {
   constructor(message, code) {

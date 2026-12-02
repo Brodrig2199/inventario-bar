@@ -21,7 +21,7 @@ apps-script/   código del backend (se copia al editor de Apps Script)
 | 4 | Solicitudes de reposición | ✅ |
 | 5 | Cierre de bar, cálculos y consultas | ✅ |
 | 6 | Catálogo y precios: cajas, costos, paquetes, sin inventario, precios por evento/bar, zonas | ✅ |
-| 7 | Cierre ampliado: merma, cortesías y cuentas, botella/trago, cierre de caja completo | pendiente |
+| 7 | Cierre ampliado: merma, cortesías y cuentas, botella/trago, cierre de caja completo | ✅ |
 | 8 | Jornadas (día/noche) dentro del evento | pendiente |
 | 9 | Generador de informes (Google Sheets / Excel) | pendiente |
 
@@ -168,7 +168,7 @@ Respuesta: `{ "ok": true, "data": … }` o `{ "ok": false, "error": "mensaje", "
 | `solicitudes.despachar` | 4 | Admin del evento: `{id, items:[{producto_id, cantidad}], abiertas:[botella_id], nota}`. Puede despachar distinto de lo pedido; se registra como `REPOSICION` |
 | `solicitudes.rechazar` | 4 | `{id, motivo}` |
 | `solicitudes.cancelar` | 4 | La cajera anula su propia solicitud mientras está pendiente |
-| `cierres.preview` | 5 | Admin del evento: `{bar_id, conteo:{producto_id:{cerradas, fracciones:[…]}}, dinero_reportado}`. Calcula sin guardar |
+| `cierres.preview` | 5–7 | Admin del evento: `{bar_id, conteo:{producto_id:{cerradas, fracciones, merma, botellas_completas, vendidos}}, consumos:[{tipo, persona, producto_id, cantidad, medida}], caja:{fondo, efectivo \| efectivo_desglose, tarjeta, yappy, movil_pago, gastos:[{concepto, monto}]}}`. Calcula sin guardar |
 | `cierres.confirmar` | 5 | Igual + `observaciones`. Guarda el cierre, devuelve al depósito y bloquea el bar. No se permite con solicitudes pendientes |
 | `cierres.reabrir` | 5 | Solo admin general: `{bar_id, motivo}`. Anula el cierre y revierte lo devuelto (si todavía está en el depósito) |
 | `cierres.get` | 5 | Cierre vigente con detalle + versiones anteriores anuladas |
@@ -278,3 +278,35 @@ Todo esto lo hace el **admin general** desde *Administración → Eventos y bare
 - **Paquetes en el cierre:** paquetes vendidos = ⌊vendido ÷ tamaño⌋ (**hacia abajo**). Las unidades que no completan un paquete se informan como *"sueltas sin cobrar"*.
 - **Zonas:** al editar un bar se le puede poner zona (Arriba, Lounge, Afuera…). El reporte tiene la pestaña **Por zona**.
 - **Asignar y pedir en cajas:** en *Asignar inventario* hay campos de cajas + unidades. La cajera tiene un botón **+24** (una caja) en *Pedir*.
+
+## Cómo probar la Etapa 7
+
+> **Actualización:**
+> 1. Ejecute `python generar-codigo-gs.py` y pegue `para-pegar/Codigo.gs` en `Código.gs`.
+> 2. Ejecute **`setup()`**: agrega columnas a `Cierres` y `CierreDetalle`, y crea la hoja `CierreConsumos`.
+> 3. Publique una **nueva versión**.
+
+La pantalla **Cerrar bar** ahora tiene 4 partes:
+
+1. **Conteo:**
+   - Devueltas y botellas abiertas, como antes.
+   - **Merma** (rotura o derrame): en unidades enteras, o en botellas (puede ser 0.5).
+   - **Botellas completas vendidas:** servicio de botella, aparece si el producto tiene precio de botella.
+2. **Vendidos sin inventario:** cantidad de cócteles u otros productos "sin inventario".
+3. **Cortesías, consumo de personal y cuentas por cobrar:**
+   - Cada línea lleva a quién (DJ, artista, Gabriel, Hotel…), el producto y la cantidad. En licores, se elige tragos o botellas.
+   - Las **cuentas por cobrar** son venta **a crédito**. Las cortesías y el consumo del personal **no son venta**, pero quedan valorizados.
+4. **Cierre de caja:**
+   - Fondo de cambio.
+   - Efectivo contado, con el botón *Contar billetes y monedas* que suma solo.
+   - Tarjeta (cierre de terminal), Yappy y Móvil Pago.
+   - **Pagos hechos con dinero de la caja** (viáticos, bartenders).
+
+**Fórmulas:**
+- Consumido = entregado − devuelto.
+- Vendido = consumido − merma − cortesías/personal/cuentas.
+- Botellas: completas × precio de botella + ⌊resto × tragos⌋ × precio por trago.
+- Reportado en caja = (efectivo − fondo) + tarjeta + Yappy + Móvil Pago + pagos hechos con la caja.
+- Diferencia = reportado − venta de contado.
+
+**Reportes:** la pestaña **Cuentas y regalías** agrupa por persona o cuenta (con su detalle y valor). Los totales muestran contado y crédito, cortesías, personal, merma, tarjeta y Yappy.

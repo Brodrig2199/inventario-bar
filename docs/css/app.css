@@ -431,3 +431,39 @@ fieldset.grupo legend small { font-weight: 400; color: var(--muted); }
 .tabla-precios input { width: 6.5rem; text-align: right; }
 .tabla-precios input::placeholder { color: #9ca3af; }
 .tabla-precios tr.sucio td { background: #fffbeb; }
+
+
+/* ======================= Etapa 7 ======================= */
+.cl-nums { display: flex; gap: .6rem; flex-wrap: wrap; }
+.cl-nums .field { flex: 1 1 120px; margin-bottom: .4rem; }
+.cl-body { grid-template-columns: minmax(200px, 1.2fr) 1fr; }
+.servicios { display: grid; grid-template-columns: repeat(auto-fill, minmax(220px, 1fr)); gap: .5rem 1rem; }
+.field-inline { flex-direction: row; align-items: center; justify-content: space-between; gap: .6rem; margin: 0; }
+.field-inline input { width: 6rem !important; text-align: right; }
+.consumos { display: flex; flex-direction: column; gap: .5rem; margin-bottom: .6rem; }
+.consumo-row { display: grid; grid-template-columns: 11rem minmax(0, 1fr) minmax(0, 1fr) 5rem 6.5rem 5rem 36px; gap: .4rem; align-items: center;
+  background: var(--surface); border-radius: 12px; box-shadow: var(--shadow); padding: .5rem; }
+.consumo-row select[hidden] { display: block !important; visibility: hidden; }
+.consumo-valor { text-align: right; font-weight: 700; font-variant-numeric: tabular-nums; }
+.consumo-row .x, .gasto-row .x { border: 0; background: none; font-size: 1.3rem; color: var(--muted); cursor: pointer; width: 36px; height: 36px; }
+@media (max-width: 760px) {
+  .consumo-row { grid-template-columns: 1fr 1fr; }
+  .consumo-row [data-c=persona] { grid-column: 1 / -1; order: -1; }
+  .consumo-row select[hidden] { display: none !important; }
+}
+.gasto-row { display: grid; grid-template-columns: minmax(0, 1fr) 8rem 36px; gap: .4rem; margin-bottom: .4rem; }
+.desglose { display: grid; grid-template-columns: 1fr 1fr; gap: 1rem; background: #f9fafb; border-radius: 12px; padding: .8rem; margin-bottom: .8rem; }
+.desglose > div { display: flex; flex-direction: column; gap: .3rem; }
+.desglose .hint { grid-column: 1 / -1; margin: 0; }
+.denom { display: flex; align-items: center; justify-content: space-between; gap: .5rem; }
+.denom span { font-weight: 600; min-width: 3rem; }
+.denom input { width: 5.5rem !important; min-height: 38px; text-align: right; }
+.caja-res .resumen-lista li.total { font-size: 1.1rem; border-top: 2px solid var(--text); border-bottom: 0; }
+.caja-res .resumen-lista li.sub { border-bottom: 0; padding-top: 0; color: var(--muted); }
+@media print { .caja-res, .tabla-wrap { break-inside: avoid; } }
+
+.modal.ancho { max-width: 980px; }
+.modal .tabla-wrap { overflow-x: auto; }
+@media (min-width: 721px) { .modal .tabla-wrap .tabla { min-width: 720px; } }
+.cl-nums { align-items: flex-end; }
+.cl-nums .field > span { min-height: 2.4em; display: flex; align-items: flex-end; }

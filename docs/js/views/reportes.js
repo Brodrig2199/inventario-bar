@@ -39,6 +39,7 @@ export function vistaReportes(state, eventoInicial) {
         <button role="tab" data-tab="evento" class="on">Por evento</button>
         <button role="tab" data-tab="bar">Por bar</button>
         <button role="tab" data-tab="zona">Por zona</button>
+        <button role="tab" data-tab="personas">Cuentas y regalías</button>
         <button role="tab" data-tab="producto">Por producto</button>
       </div>
       <div class="tabla-wrap" id="tabla"><div class="tabla-vacia">Cargando…</div></div>
@@ -65,12 +66,16 @@ export function vistaReportes(state, eventoInicial) {
   function pintar() {
     const d = v.data, t = d.totales;
     $('#tot').innerHTML = `
-      <div class="stat"><strong>${fmtMoney(t.total_venta)}</strong><small>Venta total</small></div>
-      <div class="stat"><strong>${fmtMoney(t.dinero_reportado)}</strong><small>Dinero reportado</small></div>
+      <div class="stat"><strong>${fmtMoney(t.total_venta)}</strong><small>Venta total${t.venta_credito ? ` (contado ${fmtMoney(t.venta_contado)} + crédito ${fmtMoney(t.venta_credito)})` : ''}</small></div>
+      <div class="stat"><strong>${fmtMoney(t.dinero_reportado)}</strong><small>Reportado en caja${t.tarjeta || t.yappy ? ` · tarjeta ${fmtMoney(t.tarjeta)} · Yappy ${fmtMoney(t.yappy)}` : ''}</small></div>
+      ${t.valor_cortesias || t.valor_personal ? `<div class="stat"><strong>${fmtMoney((t.valor_cortesias || 0) + (t.valor_personal || 0))}</strong><small>Cortesías ${fmtMoney(t.valor_cortesias)} · personal ${fmtMoney(t.valor_personal)}</small></div>` : ''}
+      ${t.valor_merma ? `<div class="stat"><strong>${fmtMoney(t.valor_merma)}</strong><small>Merma (a precio de venta)</small></div>` : ''}
       <div class="stat"><strong>${difHtml(t.diferencia)}</strong><small>Diferencia (bares con dinero reportado)</small></div>
       <div class="stat"><strong>${t.bares_cerrados}</strong><small>Bares cerrados${t.bares_abiertos ? ` · <span class="neg">${t.bares_abiertos} abiertos</span>` : ''}</small></div>
-      ${t.costo !== undefined ? `<div class="stat"><strong>${fmtMoney(t.costo)}</strong><small>Costo de lo vendido</small></div>
-        <div class="stat"><strong class="${t.utilidad < 0 ? 'neg' : 'pos'}">${fmtMoney(t.utilidad)}</strong><small>Utilidad bruta</small></div>` : ''}`;
+      ${t.costo === undefined ? '' : d.porProducto.length && d.porProducto.every(p => p.sin_costo)
+        ? '<div class="stat"><strong class="muted">—</strong><small>Costo y utilidad: los productos vendidos no tienen costo cargado</small></div>'
+        : `<div class="stat"><strong>${fmtMoney(t.costo)}</strong><small>Costo de lo consumido${d.porProducto.some(p => p.sin_costo) ? ' (incompleto: hay productos sin costo)' : ''}</small></div>
+        <div class="stat"><strong class="${t.utilidad < 0 ? 'neg' : 'pos'}">${fmtMoney(t.utilidad)}</strong><small>Utilidad bruta</small></div>`}`;
     document.querySelectorAll('[data-tab]').forEach(b => b.classList.toggle('on', b.dataset.tab === v.tab));
     let html = '';
     if (v.tab === 'evento') {
@@ -92,6 +97,15 @@ export function vistaReportes(state, eventoInicial) {
           <td class="num" data-label="Dinero">${b.dinero_reportado === null ? '—' : fmtMoney(b.dinero_reportado)}</td>
           <td class="num" data-label="Diferencia">${difHtml(b.diferencia)}</td>
           <td class="acc"><a class="btn btn-sm" href="#/cierre/${esc(b.bar_id)}">Ver cierre</a></td></tr>`).join('')}</tbody></table>` : '';
+    } else if (v.tab === 'personas') {
+      const TIPO = { CORTESIA: 'Cortesía', PERSONAL: 'Consumo de personal', CUENTA: 'Cuenta por cobrar' };
+      html = (d.porPersona || []).length ? `
+        <table class="tabla"><thead><tr><th>Persona / cuenta</th><th>Tipo</th><th>Detalle</th><th class="num">Valor</th></tr></thead>
+        <tbody>${d.porPersona.map(x => `<tr>
+          <td class="td-main"><strong>${esc(x.persona)}</strong></td>
+          <td data-label="Tipo">${esc(TIPO[x.tipo] || x.tipo)}</td>
+          <td data-label="Detalle"><small>${x.items.map(i => `${esc(i.nombre)} × ${fmtNum(i.cantidad)}`).join(' · ')}</small></td>
+          <td class="num" data-label="Valor"><strong>${fmtMoney(x.valor)}</strong></td></tr>`).join('')}</tbody></table>` : '';
     } else if (v.tab === 'zona') {
       html = d.porZona.length ? `
         <table class="tabla"><thead><tr><th>Zona</th><th class="num">Bares cerrados</th><th class="num">Venta</th></tr></thead>
@@ -124,6 +138,8 @@ export function vistaReportes(state, eventoInicial) {
       : v.tab === 'bar'
         ? [['Evento', 'Bar', 'Versión', 'Cerró', 'Fecha cierre', 'Venta', 'Dinero reportado', 'Diferencia'],
           ...d.porBar.map(b => [b.evento, b.bar, b.version, b.cerrado_nombre, b.cerrado_en, b.total_venta, b.dinero_reportado, b.diferencia])]
+        : v.tab === 'personas'
+          ? [['Persona / cuenta', 'Tipo', 'Detalle', 'Valor'], ...(d.porPersona || []).map(x => [x.persona, x.tipo, x.items.map(i => `${i.nombre} x ${i.cantidad}`).join('; '), x.valor])]
         : v.tab === 'zona'
           ? [['Zona', 'Bares cerrados', 'Venta'], ...d.porZona.map(z => [z.zona, z.bares_cerrados, z.total_venta])]
           : [['Producto', 'Control', 'Entregado', 'Devuelto', 'Vendido', 'Tragos', 'Venta', 'Costo', 'Utilidad'],
