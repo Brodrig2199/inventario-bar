@@ -490,3 +490,15 @@ fieldset.grupo legend small { font-weight: 400; color: var(--muted); }
 .informe-op input { margin-top: .15rem; }
 .informe-op small { display: block; color: var(--muted); font-size: .8rem; }
 .informe-ok { margin-top: 1rem; }
+
+
+/* ======================= Modo demo ======================= */
+.demo-bar { position: sticky; top: 52px; z-index: 19; display: flex; align-items: center; gap: .8rem; flex-wrap: wrap;
+  padding: .45rem 1rem; background: repeating-linear-gradient(45deg, #fde68a, #fde68a 12px, #fcd34d 12px, #fcd34d 24px); color: #78350f; font-size: .9rem; }
+.demo-tag { font-weight: 800; letter-spacing: .06em; background: #78350f; color: #fff; padding: .15rem .5rem; border-radius: 6px; font-size: .75rem; }
+.demo-bar label { display: inline-flex; align-items: center; gap: .4rem; font-weight: 700; }
+.demo-bar select { width: auto; min-height: 36px; max-width: 70vw; font-weight: 600; border-color: #b45309; }
+.demo-bar small { opacity: .85; }
+@media (max-width: 560px) { .demo-bar small { display: none; } .demo-bar select { max-width: 62vw; } }
+.demo-card-head { display: flex; justify-content: space-between; align-items: center; gap: 1rem; flex-wrap: wrap; }
+.demo-card-head small { display: block; color: var(--muted); margin-top: .3rem; max-width: 720px; }

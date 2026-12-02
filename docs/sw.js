@@ -1,7 +1,7 @@
 // Service worker: permite instalar la app y abrirla sin red (solo la interfaz).
 // Los datos SIEMPRE van al servidor (no se cachean peticiones a Apps Script ni a Google).
 // Subir VERSION en cada despliegue para forzar la actualización.
-const VERSION = 'inv-v10';
+const VERSION = 'inv-v11';
 const SHELL = [
   './', 'index.html', 'config.js', 'manifest.json', 'css/app.css',
   'js/app.js', 'js/api.js', 'js/auth.js', 'js/poll.js', 'js/ui.js',

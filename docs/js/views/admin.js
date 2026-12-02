@@ -50,8 +50,34 @@ export function vistaAdmin(state) {
             </div>`).join('')}
         </div>` : '<p class="muted">No hay eventos activos.</p>'}
 
+      <div class="card demo-card" id="demo-card"></div>
+
       ${accesoHtml(state.me)}
     </section>`);
+
+  async function pintarDemo() {
+    const card = document.getElementById('demo-card');
+    try {
+      const info = await call('demo.info');
+      card.innerHTML = `
+        <div class="demo-card-head">
+          <div>
+            <strong>🎭 Modo demo ${info.activo ? '<span class="badge badge-warn">ACTIVO</span>' : '<span class="badge badge-muted">apagado</span>'}</strong>
+            <small>Para probar la app sin tener los correos del personal: con su cuenta puede <strong>ver como</strong> el admin de evento o una cajera ficticia (usuarios @demo.local).
+              ${info.usuarios.length ? `Usuarios demo: ${info.usuarios.map(u => esc(u.nombre)).join(', ')}.` : 'Primero, en la hoja de cálculo, use el menú <em>Inventario → Preparar demo</em>.'}</small>
+          </div>
+          <button class="btn ${info.activo ? '' : 'btn-primary'}" id="demo-toggle">${info.activo ? 'Desactivar modo demo' : 'Activar modo demo'}</button>
+        </div>`;
+      document.getElementById('demo-toggle').addEventListener('click', async ev => {
+        ev.target.disabled = true;
+        try {
+          await call('demo.activar', { activo: !info.activo });
+          window.dispatchEvent(new Event('demo:cambio'));
+        } catch (e) { ev.target.disabled = false; alert(e.message); }
+      });
+    } catch { card.hidden = true; }
+  }
+  if (state.me.esAdmin && !state.me.demo?.como) pintarDemo(); else document.getElementById('demo-card').hidden = true;
 
   async function cargarPendientes() {
     try {

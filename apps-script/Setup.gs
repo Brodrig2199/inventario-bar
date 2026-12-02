@@ -4,9 +4,10 @@
  * 2) Editar los correos de prueba abajo y ejecutar seedDatosPrueba().
  */
 
-// ⚠️ Reemplazar por cuentas Google reales para poder probar el login de cajeras.
-const SEED_CAJERA_1 = 'cajera1.prueba@gmail.com';
-const SEED_CAJERA_2 = 'cajera2.prueba@gmail.com';
+// Cajeras de los datos de prueba: usuarios ficticios para el MODO DEMO ("Ver como").
+// Para probar con cuentas reales, cámbielos por correos Gmail reales.
+const SEED_CAJERA_1 = 'cajera1@demo.local';
+const SEED_CAJERA_2 = 'cajera2@demo.local';
 
 /** Menú en la hoja de cálculo. */
 function onOpen() {
@@ -18,6 +19,9 @@ function onOpen() {
     .addItem('Recalcular depósito (auditoría)', 'recalcularDeposito')
     .addItem('Aplicar cambios hechos a mano en Admins/Asignaciones', 'refrescarPermisos')
     .addItem('Autorizar informes en Google Drive', 'autorizarInformes')
+    .addSeparator()
+    .addItem('Preparar demo (datos de prueba + "Ver como")', 'prepararDemo')
+    .addItem('Desactivar modo demo', 'desactivarDemo')
     .addToUi();
 }
 
@@ -65,6 +69,7 @@ function setup() {
     if (zona) Db.update('Config', zona, { valor: CONFIG.ZONA_HORARIA }); else setConfigDefault_('zona_horaria', CONFIG.ZONA_HORARIA);
     setConfigDefault_('moneda', 'USD');
     setConfigDefault_('version_esquema', '1');
+    setConfigDefault_('modo_demo', 'NO');
 
     // El dueño (quien ejecuta setup) queda como administrador general.
     const owner = normEmail_(Session.getEffectiveUser().getEmail());
@@ -115,19 +120,24 @@ function seedDatosPrueba() {
 
     // --- Productos ---
     const prods = [
-      { nombre: 'Cerveza (lata)', categoria: 'Cerveza', tipo: 'UNIDAD', unidad: 'lata', precio_unidad: 4 },
-      { nombre: 'Agua', categoria: 'Sin alcohol', tipo: 'UNIDAD', unidad: 'botella', precio_unidad: 2 },
-      { nombre: 'Refresco (lata)', categoria: 'Sin alcohol', tipo: 'UNIDAD', unidad: 'lata', precio_unidad: 2 },
-      { nombre: 'Ron', categoria: 'Licor', tipo: 'BOTELLA', presentacion: 'Medio galón', onzas: 64, oz_por_trago: 3, tragos_por_botella: 24, precio_trago: 5 },
-      { nombre: 'Whisky', categoria: 'Licor', tipo: 'BOTELLA', presentacion: '750 ml', onzas: 25.4, oz_por_trago: 1.5, tragos_por_botella: 16, precio_trago: 8 },
-      { nombre: 'Vodka', categoria: 'Licor', tipo: 'BOTELLA', presentacion: '1 litro', onzas: 33.8, oz_por_trago: 1.5, tragos_por_botella: 22, precio_trago: 6 }
+      { nombre: 'Cerveza (lata)', categoria: 'Cerveza', tipo: 'UNIDAD', unidad: 'lata', precio_unidad: 4, unidades_por_caja: 24, costo_caja: 18 },
+      { nombre: 'Agua', categoria: 'Sin alcohol', tipo: 'UNIDAD', unidad: 'botella', precio_unidad: 2, unidades_por_caja: 24, costo_caja: 7.2 },
+      { nombre: 'Refresco (lata)', categoria: 'Sin alcohol', tipo: 'UNIDAD', unidad: 'lata', precio_unidad: 2, unidades_por_caja: 24, costo_caja: 17 },
+      { nombre: 'Ron', categoria: 'Licor', tipo: 'BOTELLA', presentacion: 'Medio galón', onzas: 64, oz_por_trago: 3, tragos_por_botella: 24, precio_trago: 5, precio_botella: 100, unidades_por_caja: 6, costo_caja: 150, impuesto_pct: 10 },
+      { nombre: 'Whisky', categoria: 'Licor', tipo: 'BOTELLA', presentacion: '750 ml', onzas: 25.4, oz_por_trago: 1.5, tragos_por_botella: 16, precio_trago: 8, precio_botella: 110, unidades_por_caja: 12, costo_caja: 438, impuesto_pct: 10 },
+      { nombre: 'Vodka', categoria: 'Licor', tipo: 'BOTELLA', presentacion: '1 litro', onzas: 33.8, oz_por_trago: 1.5, tragos_por_botella: 22, precio_trago: 6, unidades_por_caja: 12, costo_caja: 250, impuesto_pct: 10 }
     ].map(function (p) {
       return Object.assign({
         id: nextId_('P'), unidad: '', precio_unidad: '', presentacion: '', onzas: '', oz_por_trago: '',
-        tragos_por_botella: '', precio_trago: '', activo: true, actualizado_por: owner, actualizado_en: now
+        tragos_por_botella: '', precio_trago: '', precio_botella: '', unidades_por_caja: 1, costo_caja: '', impuesto_pct: 0,
+        unidades_por_venta: p.tipo === 'UNIDAD' ? 1 : '', activo: true, actualizado_por: owner, actualizado_en: now
       }, p);
     });
     Db.insertMany('Productos', prods);
+    // Un cóctel sin inventario (se anota cuántos se vendieron en el cierre)
+    Db.insert('Productos', { id: nextId_('P'), nombre: 'Cóctel de la casa', categoria: 'Cócteles', tipo: 'SERVICIO', unidad: 'cóctel', precio_unidad: 10,
+      presentacion: '', onzas: '', oz_por_trago: '', tragos_por_botella: '', precio_trago: '', precio_botella: '', unidades_por_caja: 1,
+      costo_caja: 2.5, impuesto_pct: 0, unidades_por_venta: '', activo: true, actualizado_por: owner, actualizado_en: now });
     const P = {};
     prods.forEach(function (p) { P[p.nombre.split(' ')[0]] = p.id; });
 

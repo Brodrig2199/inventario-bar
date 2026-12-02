@@ -27,6 +27,47 @@ apps-script/   código del backend (se copia al editor de Apps Script)
 
 Decisiones: el admin general (dueño) gestiona el personal y la asignación inicial; el admin de evento aprueba solicitudes y hace cierres; las botellas abiertas del depósito se pueden reasignar; no hay turnos; los tragos vendidos se redondean hacia abajo.
 
+
+## ✅ Puesta en marcha rápida (con modo demo)
+
+1. **Hoja + Apps Script**
+   - En la hoja *Inventario Bar – Datos*: **Extensiones → Apps Script**.
+   - Ejecute `python generar-codigo-gs.py` y pegue `para-pegar/Codigo.gs` **completo** en `Código.gs`, reemplazando todo. Guarde.
+   - En **⚙ Configuración del proyecto**, active *Mostrar "appsscript.json"* y reemplace su contenido por el de `apps-script/appsscript.json` (zona horaria `America/Panama`).
+2. **Ejecutar, en este orden** (en el editor: elegir la función → ▶ Ejecutar → aceptar permisos):
+   - `setup`: crea o actualiza las hojas y lo deja a usted como administrador general.
+   - `prepararDemo`: carga productos, depósito y "Evento de Prueba" con Bar 1 y Bar 2, crea los usuarios demo y activa el modo demo.
+   - `autorizarInformes`: da permiso de Google Drive para los informes.
+3. **Publicar**: *Implementar → Administrar implementaciones → ✏️ → Versión: Nueva versión → Implementar*. La URL `/exec` no cambia.
+4. **Render + Google**: la URL del sitio en Render (por ejemplo `https://inventario-bar.onrender.com`) debe estar en *Google Auth Platform → Clientes → Orígenes autorizados*, y la app **publicada** en *Público*.
+5. **Entrar** al sitio con su cuenta de Google. Arriba aparece la barra amarilla **MODO DEMO · Ver como**.
+
+## 🎭 Modo demo ("Ver como")
+
+Sirve para probar y mostrar todo el flujo **sin tener todavía los correos del personal**. Con su propia cuenta (administrador general) elige en la barra amarilla:
+
+| Ver como | Qué ve |
+|---|---|
+| Su cuenta (administrador general) | Todo: productos, depósito, eventos, precios, informes |
+| **Admin de evento (demo)** | Panel del evento: solicitudes en vivo, despachar, cerrar bares, jornadas |
+| **Cajera 1 (demo)** / **Cajera 2 (demo)** | Pantalla de celular del Bar 1 / Bar 2: pedir, mis solicitudes, lo entregado |
+
+Ejemplo de prueba completa:
+1. Como *Cajera 1* → *Pedir suministros*.
+2. Como *Admin de evento* → *Despachar*.
+3. De nuevo como *Cajera 1* → la ve despachada.
+4. Como *Admin de evento* → *Cerrar bar* (conteo, cortesías y caja).
+5. Con su cuenta → *Informes*.
+
+Seguridad:
+- Solo el administrador general puede usarlo, y solo con usuarios ficticios **@demo.local**: Google nunca deja entrar con esos correos de verdad.
+- Lo que se hace queda registrado a nombre del usuario demo, y la *Bitácora* anota quién lo operó.
+
+**Para empezar a operar de verdad:**
+1. *Administración → Modo demo → Desactivar*, o el menú *Inventario → Desactivar modo demo*.
+2. En cada evento, asigne los correos reales (Gmail o correo de empresa con Google) como admin de evento o cajera.
+3. Puede borrar o finalizar el "Evento de Prueba".
+
 ---
 
 ## Instalación (una sola vez)
@@ -59,8 +100,8 @@ Decisiones: el admin general (dueño) gestiona el personal y la asignación inic
 
 1. En el editor de Apps Script, seleccione la función **`setup`** y pulse **Ejecutar**. Acepte los permisos que pide Google: es su propio script.
    Se crean todas las hojas y usted queda como **administrador general** en la hoja `Admins`.
-2. En `Setup.gs`, cambie `SEED_CAJERA_1` y `SEED_CAJERA_2` por dos **cuentas Google reales** que vaya a usar para probar como cajeras.
-3. Ejecute **`seedDatosPrueba`**. Esto crea 6 productos, el stock inicial, una botella de ron abierta a la mitad, "Evento de Prueba" con Bar 1 y Bar 2, las 2 cajeras, usted como admin del evento y una asignación inicial a cada bar.
+2. Ejecute **`prepararDemo`** (carga los datos de prueba y activa el modo demo, ver arriba). Si prefiere probar con cuentas Google reales, cambie antes `SEED_CAJERA_1` y `SEED_CAJERA_2` en `Setup.gs` y ejecute **`seedDatosPrueba`**.
+3. (Opcional) Esto crea 6 productos, el stock inicial, una botella de ron abierta a la mitad, "Evento de Prueba" con Bar 1 y Bar 2, las 2 cajeras, usted como admin del evento y una asignación inicial a cada bar.
 
 Al recargar la hoja aparece el menú **Inventario**, con las mismas funciones y con *Recalcular depósito (auditoría)*.
 
@@ -180,6 +221,7 @@ Respuesta: `{ "ok": true, "data": … }` o `{ "ok": false, "error": "mensaje", "
 | `jornadas.avanzar` | 8 | Admin del evento: cierra la jornada actual y abre la siguiente `{evento_id, fecha, turno, nombre?}`. Exige bares cerrados y sin solicitudes pendientes |
 | `informes.generar` | 9 | Solo admin general: `{evento_id, jornada_id?, incluir:['RESUMEN','BARES','CONSOLIDADO','DEPOSITO','CUENTAS','CAJAS','RENTABILIDAD','DINERO']}` → crea un Google Sheets en Drive y devuelve `url` y enlace `xlsx` |
 | `informes.list` | 9 | Informes generados (por evento) |
+| `demo.info` / `demo.activar` | demo | Solo admin general (con su cuenta): estado del modo demo y usuarios demo · activar o desactivar |
 
 ## Cómo probar la Etapa 2
 

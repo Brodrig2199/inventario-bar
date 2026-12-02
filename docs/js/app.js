@@ -1,8 +1,8 @@
 // Arranque, sesión y router por hash.
 import { initAuth, getToken, onLogin, logout } from './auth.js';
-import { call, onAuthRequired } from './api.js';
+import { call, onAuthRequired, getDemoComo, setDemoComo, onDemoInvalido } from './api.js';
 import { startPolling, stopPolling, onCambio } from './poll.js';
-import { $, render, loading, toast } from './ui.js';
+import { $, esc, render, loading, toast } from './ui.js';
 import { vistaLogin, vistaSinAcceso, vistaError, vistaSelector, contextosDe } from './views/comunes.js';
 import { vistaAdmin } from './views/admin.js';
 import { vistaEvento } from './views/evento.js';
@@ -110,6 +110,27 @@ function mostrarTopbar(me) {
   $('#menu-cambiar').hidden = contextosDe(me).length < 2;
 }
 
+/* ---------- Modo demo: barra "Ver como" ---------- */
+async function pintarBarraDemo() {
+  const bar = $('#demo-bar');
+  const d = state.me?.demo;
+  if (!d || !d.activo) { bar.hidden = true; document.body.classList.remove('con-demo'); return; }
+  bar.hidden = false;
+  document.body.classList.add('con-demo');
+  const sel = $('#demo-como');
+  const actual = getDemoComo();
+  try {
+    const info = await call('demo.info');
+    const yo = d.realNombre || (d.como ? 'Yo' : state.me.nombre);
+    sel.innerHTML = `<option value="">${esc(yo)} — administrador general (mi cuenta)</option>`
+      + info.usuarios.map(u => `<option value="${esc(u.email)}" ${u.email === actual ? 'selected' : ''}>${esc(u.nombre)} — ${esc(u.roles.join(' / '))}</option>`).join('');
+    $('#demo-nota').textContent = info.usuarios.length ? 'Lo que haga queda registrado a nombre del usuario demo.'
+      : 'No hay usuarios demo: en la hoja de cálculo use el menú Inventario → Preparar demo.';
+  } catch (e) {
+    $('#demo-nota').textContent = e.message;
+  }
+}
+
 export function setContextoLabel(texto) {
   $('#ctx-label').textContent = texto || '';
 }
@@ -127,9 +148,23 @@ async function entrar() {
     return vistaError(e.message, entrar);
   }
   mostrarTopbar(state.me);
+  pintarBarraDemo();
   startPolling();
   route();
 }
+
+$('#demo-como').addEventListener('change', e => {
+  setDemoComo(e.target.value);
+  stopPolling();
+  history.replaceState(null, '', '#/inicio');
+  state.vista?.salir?.();
+  entrar().then(() => toast(e.target.value ? `Viendo la app como ${state.me?.nombre}` : 'De vuelta a su cuenta', 'ok'));
+});
+onDemoInvalido(msg => {
+  toast(msg || 'Modo demo no disponible: vuelve a su cuenta.', 'warn', 6000);
+  if (state.me) entrar();
+});
+window.addEventListener('demo:cambio', () => entrar());
 
 /** Recarga permisos sin parpadeo (cuando el admin cambia asignaciones). */
 async function recargarPermisos(cambios) {
@@ -137,6 +172,7 @@ async function recargarPermisos(cambios) {
     const firmaAntes = JSON.stringify(state.me);
     state.me = await call('auth.me');
     mostrarTopbar(state.me);
+    pintarBarraDemo();
     const cambioContexto = JSON.stringify({ ...state.me, serverTime: '' }) !== JSON.stringify({ ...JSON.parse(firmaAntes), serverTime: '' });
     // Si sigue teniendo acceso a la pantalla actual, se refresca sin volver a dibujarla cuando:
     // - la vista tiene datos que el usuario está editando (conservar), o
@@ -155,6 +191,8 @@ async function recargarPermisos(cambios) {
 
 function salir() {
   stopPolling();
+  setDemoComo('');
+  $('#demo-bar').hidden = true;
   logout();
   state.me = null;
   $('#topbar').hidden = true;

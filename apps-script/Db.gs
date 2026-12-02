@@ -247,7 +247,10 @@ function bitacora_(ctx, accion, entidad, entidadId, detalle) {
     accion: accion,
     entidad: entidad,
     entidad_id: entidadId || '',
-    detalle_json: detalle ? JSON.stringify(detalle) : '',
+    detalle_json: (function () {
+      const det = ctx && ctx.demo ? Object.assign({}, detalle || {}, { modo_demo_operado_por: ctx.demo.real }) : detalle;
+      return det ? JSON.stringify(det) : '';
+    })(),
     usuario_email: ctx ? ctx.email : 'sistema',
     usuario_nombre: ctx ? ctx.nombre : 'Sistema'
   });

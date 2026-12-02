@@ -58,7 +58,10 @@ function routes_() {
   'jornadas.avanzar': actionJornadasAvanzar_,
   // Etapa 9
   'informes.generar': actionInformesGenerar_,
-  'informes.list': actionInformesList_
+  'informes.list': actionInformesList_,
+  // Modo demo
+  'demo.info': actionDemoInfo_,
+  'demo.activar': actionDemoActivar_
   };
 }
 
@@ -76,10 +79,16 @@ function doPost(e) {
     const handler = Object.prototype.hasOwnProperty.call(routes, req.action) ? routes[req.action] : null;
     if (!handler) throw new AppError('Acción desconocida: ' + req.action, 'BAD_ACTION');
 
-    const ident = verifyIdToken_(req.token);
-    const ctx = buildContext_(ident);
+    const identReal = verifyIdToken_(req.token);
+    const ctxReal = buildContext_(identReal);
+    // Modo demo: el admin general puede "ver como" un usuario ficticio @demo.local
+    const ef = req.comoUsuario ? contextoEfectivo_(ctxReal, req) : { ctx: ctxReal, ident: null };
+    const ctx = ef.ctx;
+    const ident = ef.ident || identReal;
     if (!tieneAcceso_(ctx)) {
-      throw new AppError('El correo ' + ctx.email + ' no tiene una asignación activa. Pida acceso al administrador.', 'NO_ACCESS');
+      throw new AppError(ctx.demo
+        ? 'El usuario demo ' + ctx.email + ' no tiene asignaciones. Ejecute "Preparar demo" o asígnelo a un evento.'
+        : 'El correo ' + ctx.email + ' no tiene una asignación activa. Pida acceso al administrador.', ctx.demo ? 'DEMO_SIN_ACCESO' : 'NO_ACCESS');
     }
     out = { ok: true, data: handler(ctx, req.data || {}, ident) };
   } catch (err) {
@@ -110,6 +119,9 @@ function actionMe_(ctx, data, ident) {
     foto: ctx.foto,
     esAdmin: ctx.esAdmin,
     eventos: ctx.eventos,
+    // Modo demo: si se está "viendo como" alguien, o si el admin real puede activarlo
+    demo: ctx.demo ? { como: ctx.demo.como, real: ctx.demo.real, realNombre: ctx.demo.realNombre, activo: true }
+      : (ctx.esAdmin && demoActivo_() ? { activo: true } : null),
     empresa: getConfigValue_('nombre_empresa') || 'Servicio de Bar',
     serverTime: nowStr_()
   };

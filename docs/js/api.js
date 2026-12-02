@@ -10,6 +10,18 @@ export class ApiError extends Error {
   }
 }
 
+/* ---------- Modo demo ("ver como") ---------- */
+const CLAVE_DEMO = 'inv_demo_como';
+export function getDemoComo() {
+  try { return localStorage.getItem(CLAVE_DEMO) || ''; } catch { return ''; }
+}
+export function setDemoComo(email) {
+  try { email ? localStorage.setItem(CLAVE_DEMO, email) : localStorage.removeItem(CLAVE_DEMO); } catch { /* sin almacenamiento */ }
+}
+const demoListeners = new Set();
+/** Se llama cuando el servidor rechaza el modo demo (apagado o usuario sin acceso): hay que volver a la vista propia. */
+export function onDemoInvalido(fn) { demoListeners.add(fn); }
+
 const authListeners = new Set();
 /** Se llama cuando el backend rechaza la sesión (hay que volver a iniciar sesión). */
 export function onAuthRequired(fn) {
@@ -28,7 +40,8 @@ export async function call(action, data = {}) {
     res = await fetch(CFG.WEBAPP_URL, {
       method: 'POST',
       headers: { 'Content-Type': 'text/plain;charset=utf-8' },
-      body: JSON.stringify({ action, token, data }),
+      // En modo demo se envía a quién se está viendo (las acciones demo.* siempre van con la cuenta real)
+      body: JSON.stringify(getDemoComo() && !action.startsWith('demo.') ? { action, token, data, comoUsuario: getDemoComo() } : { action, token, data }),
       redirect: 'follow',
       cache: 'no-store'
     });
@@ -48,6 +61,13 @@ export async function call(action, data = {}) {
     if (json.code === 'AUTH') {
       invalidarToken();
       authListeners.forEach(fn => fn());
+    }
+    if ((json.code === 'DEMO_OFF' || json.code === 'DEMO_SIN_ACCESO' || json.code === 'FORBIDDEN') && getDemoComo() && action === 'auth.me') {
+      setDemoComo('');
+      demoListeners.forEach(fn => fn(json.error));
+    } else if (json.code === 'DEMO_OFF' && getDemoComo()) {
+      setDemoComo('');
+      demoListeners.forEach(fn => fn(json.error));
     }
     throw new ApiError(json.error || 'Error desconocido.', json.code || 'ERROR');
   }
