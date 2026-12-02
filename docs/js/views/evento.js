@@ -3,6 +3,7 @@
 import { call } from '../api.js';
 import { $, $$, esc, render, toast, fmtFecha, fmtNum, fmtFrac, fmtMoney, badge, modal, sonidoActivo, setSonido, beep, hace, tituloContador } from '../ui.js';
 import { verEntregado } from './entregado.js';
+import { tarjetaJornadas } from './jornadas.js';
 
 const ESTADO_TXT = { DESPACHADA: 'Despachada', RECHAZADA: 'Rechazada', CANCELADA: 'Cancelada' };
 
@@ -23,6 +24,8 @@ export function vistaEvento(state, ev) {
           <span>🔔 Sonido</span>
         </label>
       </div>
+
+      <div class="card jornada-card" id="jornadas"></div>
 
       <h2>Solicitudes pendientes <span class="contador" id="n-pend">0</span></h2>
       <div id="pendientes" class="sol-cola"><div class="tabla-vacia">Cargando…</div></div>
@@ -45,6 +48,7 @@ export function vistaEvento(state, ev) {
       </a>
     </section>`);
   $('#sonido').addEventListener('change', e => setSonido(e.target.checked));
+  const jor = tarjetaJornadas($('#jornadas'), { eventoId: ev.id, puedeEditar: state.me.esAdmin, finalizado: ev.estado === 'FINALIZADO', alCambiar: () => { cargarBares(); cargarSolicitudes(); } });
 
   /* ---------- Solicitudes ---------- */
   function tarjetaPendiente(s) {
@@ -213,7 +217,7 @@ export function vistaEvento(state, ev) {
   return {
     refresh: c => {
       if (c.includes(ev.id) || c.includes('global')) cargarSolicitudes();
-      if (c.includes(ev.id) || c.includes('permisos')) cargarBares();
+      if (c.includes(ev.id) || c.includes('permisos')) { cargarBares(); jor.recargar(); }
     },
     salir: () => tituloContador(0)
   };

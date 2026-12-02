@@ -81,8 +81,11 @@ function actionEventosGet_(ctx, d) {
         cerrado_nombre: c.cerrado_nombre, cerrado_en: c.cerrado_en } : null;
       return o;
     });
+  const jActual = Db.byId('Jornadas', jornadaActualId_(ev));
   const out = {
     evento: limpio_(ev),
+    jornada: jActual ? jornadaPublica_(jActual) : null,
+    n_jornadas: Db.all('Jornadas').filter(function (j) { return j.evento_id === ev.id; }).length,
     bares: bares,
     admins: asigs.filter(function (a) { return a.rol === 'ADMIN_EVENTO'; }),
     puedeEditar: ctx.esAdmin
@@ -120,6 +123,8 @@ function actionEventosSave_(ctx, d) {
       rec.creado_por = ctx.email;
       rec.creado_en = nowStr_();
       ev = Db.insert('Eventos', rec);
+      const j1 = crearJornada_(ev, { nombre: d.primera_jornada || '', fecha: rec.fecha, turno: d.turno || '' }, ctx, 'ABIERTA');
+      Db.update('Eventos', ev, { jornada_actual_id: j1.id });
       const bares = [];
       for (let i = 1; i <= nBares; i++) {
         bares.push({ id: nextId_('BAR'), evento_id: ev.id, nombre: 'Bar ' + i, orden: i, estado: 'ABIERTO', cierre_vigente_id: '' });
@@ -153,6 +158,10 @@ function actionEventosEstado_(ctx, d) {
       }
     }
     const antes = ev.estado;
+    if (estado === 'FINALIZADO') {
+      const j = Db.byId('Jornadas', jornadaActualId_(ev));
+      if (j && j.estado !== 'CERRADA') Db.update('Jornadas', j, { estado: 'CERRADA', cerrada_por: ctx.email, cerrada_en: nowStr_() });
+    }
     Db.update('Eventos', ev, { estado: estado });
     bitacora_(ctx, 'EVENTO_ESTADO', 'Eventos', ev.id, { antes: antes, despues: estado });
     cambioPermisos_(ev.id);

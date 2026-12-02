@@ -20,7 +20,7 @@ export function descargarCSV(nombre, filas) {
 const difHtml = d => d === null || d === undefined ? '<span class="muted">—</span>'
   : `<span class="${d < 0 ? 'neg' : d > 0 ? 'pos' : ''}">${d > 0 ? '+' : ''}${fmtMoney(d)}</span>`;
 
-export function vistaReportes(state, eventoInicial) {
+export function vistaReportes(state, eventoInicial, jornadaInicial) {
   document.getElementById('ctx-label').textContent = 'Reportes de venta';
   const v = { tab: 'evento', data: null, eventos: [] };
   render(`
@@ -31,12 +31,14 @@ export function vistaReportes(state, eventoInicial) {
       <p class="muted" style="margin-top:0">Calculado con los cierres vigentes. Los bares todavía abiertos no suman venta.</p>
       <div class="toolbar">
         <select id="f-evento" aria-label="Evento" style="width:auto;min-width:200px"><option value="">Todos los eventos</option></select>
+        <select id="f-jornada" aria-label="Jornada" style="width:auto" hidden><option value="">Todas las jornadas</option></select>
         <label class="inline-field">Desde <input type="date" id="f-desde"></label>
         <label class="inline-field">Hasta <input type="date" id="f-hasta"></label>
       </div>
       <div class="stats" id="tot"></div>
       <div class="tabs" role="tablist">
         <button role="tab" data-tab="evento" class="on">Por evento</button>
+        <button role="tab" data-tab="jornada">Por jornada</button>
         <button role="tab" data-tab="bar">Por bar</button>
         <button role="tab" data-tab="zona">Por zona</button>
         <button role="tab" data-tab="personas">Cuentas y regalías</button>
@@ -58,7 +60,7 @@ export function vistaReportes(state, eventoInicial) {
   async function cargar() {
     $('#tabla').innerHTML = '<div class="tabla-vacia">Cargando…</div>';
     try {
-      v.data = await call('reportes.ventas', { evento_id: $('#f-evento').value, desde: $('#f-desde').value, hasta: $('#f-hasta').value });
+      v.data = await call('reportes.ventas', { evento_id: $('#f-evento').value, jornada_id: $('#f-evento').value ? $('#f-jornada').value : '', desde: $('#f-desde').value, hasta: $('#f-hasta').value });
       pintar();
     } catch (e) { $('#tabla').innerHTML = `<div class="tabla-vacia">${esc(e.message)}</div>`; }
   }
@@ -91,12 +93,20 @@ export function vistaReportes(state, eventoInicial) {
       html = d.porBar.length ? `
         <table class="tabla"><thead><tr><th>Bar</th><th>Cerró</th><th class="num">Venta</th><th class="num">Dinero</th><th class="num">Diferencia</th><th></th></tr></thead>
         <tbody>${d.porBar.map(b => `<tr>
-          <td class="td-main"><strong>${esc(b.bar)}</strong><small>${esc(b.evento)}${Number(b.version) > 1 ? ` · versión ${esc(b.version)}` : ''}</small></td>
+          <td class="td-main"><strong>${esc(b.bar)}</strong><small>${esc(b.evento)}${b.jornada ? ` · ${esc(b.jornada)}` : ''}${Number(b.version) > 1 ? ` · versión ${esc(b.version)}` : ''}</small></td>
           <td data-label="Cerró"><small>${esc(b.cerrado_nombre)} · ${esc(fmtFecha(b.cerrado_en))}</small></td>
           <td class="num" data-label="Venta"><strong>${fmtMoney(b.total_venta)}</strong></td>
           <td class="num" data-label="Dinero">${b.dinero_reportado === null ? '—' : fmtMoney(b.dinero_reportado)}</td>
           <td class="num" data-label="Diferencia">${difHtml(b.diferencia)}</td>
           <td class="acc"><a class="btn btn-sm" href="#/cierre/${esc(b.bar_id)}">Ver cierre</a></td></tr>`).join('')}</tbody></table>` : '';
+    } else if (v.tab === 'jornada') {
+      html = (d.porJornada || []).length ? `
+        <table class="tabla"><thead><tr><th>Jornada</th><th>Evento</th><th class="num">Bares cerrados</th><th class="num">Venta</th></tr></thead>
+        <tbody>${d.porJornada.map(j => `<tr>
+          <td class="td-main"><strong>${esc(j.jornada)}</strong><small>${fmtFecha(j.fecha)}</small></td>
+          <td data-label="Evento">${esc(j.evento)}</td>
+          <td class="num" data-label="Bares cerrados">${j.bares_cerrados}</td>
+          <td class="num" data-label="Venta"><strong>${fmtMoney(j.total_venta)}</strong></td></tr>`).join('')}</tbody></table>` : '';
     } else if (v.tab === 'personas') {
       const TIPO = { CORTESIA: 'Cortesía', PERSONAL: 'Consumo de personal', CUENTA: 'Cuenta por cobrar' };
       html = (d.porPersona || []).length ? `
@@ -136,8 +146,10 @@ export function vistaReportes(state, eventoInicial) {
       ? [['Evento', 'Fecha', 'Estado', 'Bares', 'Bares cerrados', 'Venta', 'Dinero reportado', 'Diferencia'],
         ...d.porEvento.map(e => [e.evento, e.fecha, e.estado, e.bares, e.bares_cerrados, e.total_venta, e.dinero_reportado, e.diferencia])]
       : v.tab === 'bar'
-        ? [['Evento', 'Bar', 'Versión', 'Cerró', 'Fecha cierre', 'Venta', 'Dinero reportado', 'Diferencia'],
-          ...d.porBar.map(b => [b.evento, b.bar, b.version, b.cerrado_nombre, b.cerrado_en, b.total_venta, b.dinero_reportado, b.diferencia])]
+        ? [['Evento', 'Jornada', 'Bar', 'Zona', 'Versión', 'Cerró', 'Fecha cierre', 'Venta', 'Dinero reportado', 'Diferencia'],
+          ...d.porBar.map(b => [b.evento, b.jornada, b.bar, b.zona, b.version, b.cerrado_nombre, b.cerrado_en, b.total_venta, b.dinero_reportado, b.diferencia])]
+        : v.tab === 'jornada'
+          ? [['Jornada', 'Fecha', 'Evento', 'Bares cerrados', 'Venta'], ...(d.porJornada || []).map(j => [j.jornada, j.fecha, j.evento, j.bares_cerrados, j.total_venta])]
         : v.tab === 'personas'
           ? [['Persona / cuenta', 'Tipo', 'Detalle', 'Valor'], ...(d.porPersona || []).map(x => [x.persona, x.tipo, x.items.map(i => `${i.nombre} x ${i.cantidad}`).join('; '), x.valor])]
         : v.tab === 'zona'
@@ -151,9 +163,22 @@ export function vistaReportes(state, eventoInicial) {
     const b = e.target.closest('[data-tab]');
     if (b) { v.tab = b.dataset.tab; if (v.data) pintar(); }
   });
-  ['#f-evento', '#f-desde', '#f-hasta'].forEach(s => $(s).addEventListener('change', cargar));
+  async function cargarJornadas(sel) {
+    const evId = $('#f-evento').value;
+    const fj = $('#f-jornada');
+    fj.hidden = !evId;
+    fj.innerHTML = '<option value="">Todas las jornadas</option>';
+    if (!evId) return;
+    try {
+      const js = await call('jornadas.list', { evento_id: evId });
+      fj.hidden = js.length < 2;
+      fj.insertAdjacentHTML('beforeend', js.map(j => `<option value="${esc(j.id)}" ${j.id === sel ? 'selected' : ''}>${esc(j.nombre)}</option>`).join(''));
+    } catch { fj.hidden = true; }
+  }
+  $('#f-evento').addEventListener('change', async () => { await cargarJornadas(''); cargar(); });
+  ['#f-jornada', '#f-desde', '#f-hasta'].forEach(s => $(s).addEventListener('change', cargar));
   $('#csv').addEventListener('click', exportar);
 
-  cargarEventos().then(cargar);
+  cargarEventos().then(() => cargarJornadas(jornadaInicial)).then(cargar);
   return { refresh: c => { if (c.includes('global')) cargar(); } };
 }

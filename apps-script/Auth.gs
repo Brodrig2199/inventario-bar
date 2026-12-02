@@ -72,6 +72,8 @@ function buildContext_(ident) {
 
   const eventos = Db.all('Eventos');
   const bares = Db.all('Bares');
+  const jornadas = {};
+  Db.all('Jornadas').forEach(function (j) { jornadas[j.id] = j; });
   const eventoVisible = function (ev) { return ev && ev.estado !== 'FINALIZADO'; };
   const evById = {};
   eventos.forEach(function (e) { evById[e.id] = e; });
@@ -106,7 +108,8 @@ function buildContext_(ident) {
         });
       return {
         id: ev.id, nombre: ev.nombre, tipo_actividad: ev.tipo_actividad, fecha: ev.fecha, lugar: ev.lugar,
-        estado: ev.estado, esAdminEvento: adminEventos.indexOf(ev.id) !== -1, bares: susBares
+        estado: ev.estado, esAdminEvento: adminEventos.indexOf(ev.id) !== -1, bares: susBares,
+        jornada: jornadas[ev.jornada_actual_id] ? { id: ev.jornada_actual_id, nombre: jornadas[ev.jornada_actual_id].nombre } : null
       };
     })
     .sort(function (a, b) { return String(a.fecha).localeCompare(String(b.fecha)); });

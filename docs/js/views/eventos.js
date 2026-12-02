@@ -2,6 +2,7 @@
 import { call } from '../api.js';
 import { $, esc, render, toast, fmtFecha, badge, modal, isModalOpen, confirmar, conBoton } from '../ui.js';
 import { verEntregado } from './entregado.js';
+import { tarjetaJornadas } from './jornadas.js';
 
 const TIPOS_ACT = ['Boda', 'Quinceañero', 'Corporativo', 'Cumpleaños', 'Festival', 'Concierto', 'Graduación'];
 const hoy = () => new Date().toLocaleDateString('en-CA');
@@ -55,8 +56,12 @@ function formEvento(ev, alGuardar) {
         <label class="field"><span>Fecha</span><input name="fecha" type="date" required value="${esc(ev.fecha || '')}"></label>
       </div>
       <label class="field"><span>Lugar</span><input name="lugar" maxlength="80" value="${esc(ev.lugar || '')}"></label>
-      ${nuevo ? `<label class="field"><span>Cantidad de bares</span><input name="n_bares" type="number" min="0" max="30" step="1" value="2" inputmode="numeric">
-        <small>Se crean como "Bar 1", "Bar 2"… Luego puede renombrarlos, agregar o quitar.</small></label>` : ''}`,
+      ${nuevo ? `<div class="row2">
+        <label class="field"><span>Cantidad de bares</span><input name="n_bares" type="number" min="0" max="30" step="1" value="2" inputmode="numeric">
+          <small>Se crean como "Bar 1", "Bar 2"… Luego puede renombrarlos, agregar o quitar.</small></label>
+        <label class="field"><span>Turno de la primera jornada</span><select name="turno"><option value="">Sin turno (evento de una jornada)</option><option value="DIA">Día</option><option value="NOCHE">Noche</option></select>
+          <small>En eventos de varios días, cada jornada (día/noche) se cierra por separado.</small></label>
+      </div>` : ''}`,
     submit: nuevo ? 'Crear evento' : 'Guardar',
     async onSubmit(d) {
       const r = await call('eventos.save', { ...d, id: ev.id });
@@ -112,6 +117,7 @@ export function vistaEventoAdmin(state, eventoId) {
           </select>
         </div>
       </div>
+      <div class="card jornada-card" id="jornadas"></div>
       <datalist id="usuarios-dl">${(data.usuarios || []).map(u => `<option value="${esc(u.email)}">${esc(u.nombre)}</option>`).join('')}</datalist>
 
       <div class="card">
@@ -141,6 +147,7 @@ export function vistaEventoAdmin(state, eventoId) {
             </div>
           </div>`).join('') || '<p class="muted">Este evento no tiene bares.</p>'}
       </div>`;
+    tarjetaJornadas($('#jornadas'), { eventoId, puedeEditar: true, finalizado: fin(), alCambiar: cargar });
   }
 
   // Delegación de eventos sobre la página

@@ -49,7 +49,7 @@ const RUTAS = [
   { re: /^#\/precios\/([\w-]+)$/, ok: soloAdmin, fn: ([id]) => vistaPrecios(state, id) },
   { re: /^#\/deposito$/, ok: () => soloAdmin() || esAlgunAdminEvento(), fn: () => vistaDeposito(state) },
   { re: /^#\/movimientos$/, ok: soloAdmin, fn: () => vistaMovimientos(state) },
-  { re: /^#\/reportes(?:\?ev=([\w-]+))?$/, ok: () => soloAdmin() || esAlgunAdminEvento(), fn: ([ev]) => vistaReportes(state, ev) },
+  { re: /^#\/reportes(?:\?ev=([\w-]+)(?:&j=([\w-]+))?)?$/, ok: () => soloAdmin() || esAlgunAdminEvento(), fn: ([ev, j]) => vistaReportes(state, ev, j) },
   { re: /^#\/cierre\/([\w-]+)$/, ok: ([id]) => adminDeBar(id), fn: ([id]) => vistaCierre(state, id) },
   { re: /^#\/evento\/([\w-]+)$/, ok: ([id]) => !!eventoDeAdmin(id), fn: ([id]) => vistaEvento(state, eventoDeAdmin(id)) },
   {

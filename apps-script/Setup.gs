@@ -72,6 +72,10 @@ function setup() {
     }
   });
 
+  // Etapa 8: los eventos anteriores pasan a tener "Jornada 1"
+  Db.flush();
+  Db.all('Eventos').forEach(function (ev) { if (!ev.jornada_actual_id) jornadaActualId_(ev); });
+
   protegerHojas_();
   bumpPermisos_();
   bumpVersion_(null);

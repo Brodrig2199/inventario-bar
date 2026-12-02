@@ -1,14 +1,14 @@
 // Service worker: permite instalar la app y abrirla sin red (solo la interfaz).
 // Los datos SIEMPRE van al servidor (no se cachean peticiones a Apps Script ni a Google).
 // Subir VERSION en cada despliegue para forzar la actualización.
-const VERSION = 'inv-v8';
+const VERSION = 'inv-v9';
 const SHELL = [
   './', 'index.html', 'config.js', 'manifest.json', 'css/app.css',
   'js/app.js', 'js/api.js', 'js/auth.js', 'js/poll.js', 'js/ui.js',
   'js/views/comunes.js', 'js/views/admin.js', 'js/views/evento.js', 'js/views/cajera.js',
   'js/views/productos.js', 'js/views/deposito.js', 'js/views/eventos.js',
   'js/views/asignar.js', 'js/views/admins.js', 'js/views/entregado.js',
-  'js/views/cierre.js', 'js/views/reportes.js', 'js/views/movimientos.js', 'js/views/precios.js',
+  'js/views/cierre.js', 'js/views/reportes.js', 'js/views/movimientos.js', 'js/views/precios.js', 'js/views/jornadas.js',
   'icons/icon-192.png', 'icons/icon-512.png'
 ];
 

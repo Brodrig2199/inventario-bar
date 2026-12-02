@@ -22,7 +22,7 @@ apps-script/   código del backend (se copia al editor de Apps Script)
 | 5 | Cierre de bar, cálculos y consultas | ✅ |
 | 6 | Catálogo y precios: cajas, costos, paquetes, sin inventario, precios por evento/bar, zonas | ✅ |
 | 7 | Cierre ampliado: merma, cortesías y cuentas, botella/trago, cierre de caja completo | ✅ |
-| 8 | Jornadas (día/noche) dentro del evento | pendiente |
+| 8 | Jornadas (día/noche) dentro del evento | ✅ |
 | 9 | Generador de informes (Google Sheets / Excel) | pendiente |
 
 Decisiones: el admin general (dueño) gestiona el personal y la asignación inicial; el admin de evento aprueba solicitudes y hace cierres; las botellas abiertas del depósito se pueden reasignar; no hay turnos; los tragos vendidos se redondean hacia abajo.
@@ -175,6 +175,9 @@ Respuesta: `{ "ok": true, "data": … }` o `{ "ok": false, "error": "mensaje", "
 | `reportes.ventas` | 5 | `{evento_id?, desde?, hasta?}` → totales, `porEvento`, `porBar`, `porProducto` (solo cierres vigentes) |
 | `precios.get` | 6 | Solo admin general: `{evento_id, bar_id?}` → por producto, el precio heredado y el propio de ese nivel |
 | `precios.save` | 6 | `{evento_id, bar_id?, items:[{producto_id, precio_unidad, unidades_por_venta, precio_trago, precio_botella}]}`. Vacío = hereda |
+| `jornadas.list` | 8 | Admin del evento: `{evento_id}` → jornadas (la actual marcada) |
+| `jornadas.save` | 8 | Admin general: renombrar o cambiar fecha/turno `{id, nombre, fecha, turno}` |
+| `jornadas.avanzar` | 8 | Admin del evento: cierra la jornada actual y abre la siguiente `{evento_id, fecha, turno, nombre?}`. Exige bares cerrados y sin solicitudes pendientes |
 
 ## Cómo probar la Etapa 2
 
@@ -310,3 +313,21 @@ La pantalla **Cerrar bar** ahora tiene 4 partes:
 - Diferencia = reportado − venta de contado.
 
 **Reportes:** la pestaña **Cuentas y regalías** agrupa por persona o cuenta (con su detalle y valor). Los totales muestran contado y crédito, cortesías, personal, merma, tarjeta y Yappy.
+
+## Cómo probar la Etapa 8
+
+> **Actualización:**
+> 1. Ejecute `python generar-codigo-gs.py` y pegue `para-pegar/Codigo.gs` en `Código.gs`.
+> 2. Ejecute **`setup()`**: crea la hoja `Jornadas` y convierte cada evento existente en **"Jornada 1"** (sus movimientos, pedidos y cierres quedan en esa jornada; no se pierde nada).
+> 3. Publique una **nueva versión**.
+
+**Jornadas (día/noche):**
+- Cada evento tiene una **jornada actual**. Al crear un evento se elige el turno de la primera (*Día*, *Noche* o sin turno).
+- Asignaciones, pedidos y cierres quedan marcados con la jornada actual. *Lo entregado* y las solicitudes de la cajera muestran solo la jornada en curso.
+- **Cerrar jornada y abrir la siguiente** (en el panel del evento):
+  - Solo se puede con todos los bares que recibieron inventario **cerrados** y sin solicitudes pendientes.
+  - Propone la siguiente jornada (después del día, la noche; después de la noche, el día siguiente).
+  - Los bares vuelven a quedar **abiertos y vacíos**. Lo devuelto en cada cierre ya está en el depósito para reasignarlo.
+- En **Cierre** hay un selector de jornada para consultar el cierre de jornadas anteriores (solo lectura). La reapertura es solo para la jornada actual.
+- **Reportes:** filtro por jornada y pestaña **Por jornada**. La exportación por bar incluye jornada y zona.
+- El admin general puede renombrar jornadas (*Ver todas las jornadas → Renombrar*).

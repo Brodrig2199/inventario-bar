@@ -51,6 +51,7 @@ function actionSolicitudesCrear_(ctx, d) {
 
     const s = Db.insert('Solicitudes', {
       id: nextId_('SOL'), evento_id: bar.evento_id, bar_id: bar.id, estado: 'PENDIENTE',
+      jornada_id: jornadaActualId_(Db.byId('Eventos', bar.evento_id)),
       nota: String(d.nota || '').trim().slice(0, 300),
       solicitado_por: ctx.email, solicitado_nombre: ctx.nombre, solicitado_en: nowStr_(),
       atendido_por: '', atendido_nombre: '', atendido_en: '', motivo_rechazo: '', nota_despacho: ''
@@ -72,19 +73,24 @@ function actionSolicitudesCrear_(ctx, d) {
 function actionSolicitudesListar_(ctx, d) {
   let filtro;
   let esAdminEv;
+  let eventoId;
   if (d.bar_id) {
     const bar = requireAccesoBar_(ctx, d.bar_id);
     esAdminEv = esAdminEvento_(ctx, bar.evento_id);
+    eventoId = bar.evento_id;
     filtro = function (s) { return s.bar_id === bar.id; };
   } else {
     requireAdminEvento_(ctx, d.evento_id);
     esAdminEv = true;
+    eventoId = d.evento_id;
     filtro = function (s) { return s.evento_id === d.evento_id; };
   }
+  // Las atendidas se muestran solo de la jornada actual
+  const jActual = jornadaActualId_(Db.byId('Eventos', eventoId));
   const limite = Math.min(Number(d.limite) || 30, 200);
   const todas = Db.all('Solicitudes').filter(filtro);
   const pendientes = todas.filter(function (s) { return s.estado === 'PENDIENTE'; });
-  const atendidas = todas.filter(function (s) { return s.estado !== 'PENDIENTE'; })
+  const atendidas = todas.filter(function (s) { return s.estado !== 'PENDIENTE' && s.jornada_id === jActual; })
     .sort(function (a, b) { return String(b.atendido_en || b.solicitado_en).localeCompare(String(a.atendido_en || a.solicitado_en)); })
     .slice(0, limite);
   const lista = pendientes.concat(atendidas);

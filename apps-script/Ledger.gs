@@ -71,6 +71,12 @@ function validarMovimientos_(movs) {
 /** Escribe movimientos ya validados y actualiza el saldo del depósito. */
 function escribirMovimientos_(ctx, movs, productos, nuevoSaldo) {
   const fecha = nowStr_();
+  const jornadas = {};
+  const jornadaDe = function (evId) {
+    if (!evId) return '';
+    if (!(evId in jornadas)) { const ev = Db.byId('Eventos', evId); jornadas[evId] = ev ? jornadaActualId_(ev) : ''; }
+    return jornadas[evId];
+  };
   const rows = movs.map(function (m) {
     const cerradas = Number(m.cerradas || 0);
     const fraccion = round4_(m.fraccion || 0);
@@ -92,7 +98,8 @@ function escribirMovimientos_(ctx, movs, productos, nuevoSaldo) {
       motivo: m.motivo || '',
       usuario_email: ctx ? ctx.email : 'sistema',
       usuario_nombre: ctx ? ctx.nombre : 'Sistema',
-      costo_unitario: m.costo_unitario === undefined ? '' : m.costo_unitario
+      costo_unitario: m.costo_unitario === undefined ? '' : m.costo_unitario,
+      jornada_id: m.jornada_id || jornadaDe(m.evento_id)
     };
   });
   Db.insertMany('Movimientos', rows);

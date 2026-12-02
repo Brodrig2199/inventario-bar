@@ -51,7 +51,11 @@ function routes_() {
   'reportes.ventas': actionReportesVentas_,
   // Etapa 6
   'precios.get': actionPreciosGet_,
-  'precios.save': actionPreciosSave_
+  'precios.save': actionPreciosSave_,
+  // Etapa 8
+  'jornadas.list': actionJornadasList_,
+  'jornadas.save': actionJornadasSave_,
+  'jornadas.avanzar': actionJornadasAvanzar_
   };
 }
 

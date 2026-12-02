@@ -163,7 +163,7 @@ function cajaHtml(c) {
 export function vistaCierre(state, barId) {
   document.getElementById('ctx-label').textContent = 'Cierre de bar';
   const vacioCaja = () => ({ fondo: '', efectivo: '', desglose: {}, tarjeta: '', yappy: '', movil_pago: '', gastos: [] });
-  const v = { data: null, entregado: [], prods: {}, conteo: {}, consumos: [], caja: vacioCaja(), obs: '' };
+  const v = { data: null, entregado: [], prods: {}, conteo: {}, consumos: [], caja: vacioCaja(), obs: '', jornadaSel: '' };
   const clave = `cierre_${barId}`;
   render(`<section class="page" id="pg"><div class="tabla-vacia">Cargando…</div></section>`);
 
@@ -172,7 +172,7 @@ export function vistaCierre(state, barId) {
   async function cargar() {
     try {
       const [g, ib, ps] = await Promise.all([
-        call('cierres.get', { bar_id: barId }),
+        call('cierres.get', { bar_id: barId, jornada_id: v.jornadaSel }),
         call('inventario.bar', { bar_id: barId }),
         call('productos.list', { incluirInactivos: true })
       ]);
@@ -181,7 +181,10 @@ export function vistaCierre(state, barId) {
       v.prods = Object.fromEntries(ps.map(p => [p.id, p]));
       v.servicios = ps.filter(p => p.tipo === 'SERVICIO' && p.activo);
       document.getElementById('ctx-label').textContent = `Cierre · ${g.bar.nombre}`;
-      if (g.bar.estado === 'CERRADO') pintarResultado();
+      if (g.jornada && !g.jornada.actual) {
+        if (g.vigente) pintarResultado();
+        else $('#pg').innerHTML = `${volver()}${selectorJornada()}<div class="card narrow"><p>${esc(g.bar.nombre)} no tiene cierre en la jornada <strong>${esc(g.jornada.nombre)}</strong>.</p></div>`;
+      } else if (g.bar.estado === 'CERRADO') pintarResultado();
       else {
         const b = borrador.get(clave);
         if (b) {
@@ -196,6 +199,11 @@ export function vistaCierre(state, barId) {
   }
 
   const volver = () => `<a class="back-link" href="#/evento/${esc(v.data.evento.id)}">‹ ${esc(v.data.evento.nombre)}</a>`;
+  const jornadaTxt = () => (v.data.jornada ? ` · ${esc(v.data.jornada.nombre)}` : '');
+  const selectorJornada = () => (v.data.jornadas || []).length > 1 ? `
+    <label class="selector-jornada no-print">Jornada
+      <select id="sel-jornada">${v.data.jornadas.map(j => `<option value="${esc(j.id)}" ${j.id === v.data.jornada?.id ? 'selected' : ''}>${esc(j.nombre)}${j.actual ? ' (actual)' : ''}${j.total_venta !== null ? ` · ${fmtMoney(j.total_venta)}` : ' · sin cierre'}</option>`).join('')}</select>
+    </label>` : '';
 
   /* ---------- Formulario ---------- */
   function pintarFormulario() {
@@ -204,8 +212,8 @@ export function vistaCierre(state, barId) {
     $('#pg').innerHTML = `
       ${volver()}
       <div class="page-head">
-        <div><h1>Cerrar ${esc(g.bar.nombre)}</h1><p class="muted">${esc(g.evento.nombre)} · ${fmtFecha(g.evento.fecha)}</p></div>
-        ${badge(g.bar.estado)}
+        <div><h1>Cerrar ${esc(g.bar.nombre)}</h1><p class="muted">${esc(g.evento.nombre)}${jornadaTxt() || ' · ' + fmtFecha(g.evento.fecha)}</p></div>
+        <div>${badge(g.bar.estado)} ${selectorJornada()}</div>
       </div>
       ${g.solicitudes_pendientes ? `<p class="alert alert-warn">Hay ${g.solicitudes_pendientes} solicitud(es) pendiente(s) de este bar. Despáchelas o rechácelas antes de cerrar.</p>` : ''}
 
@@ -406,7 +414,13 @@ export function vistaCierre(state, barId) {
   }
 
   const pg = $('#pg');
-  const enFormulario = () => v.data && v.data.bar.estado !== 'CERRADO';
+  const enFormulario = () => v.data && v.data.bar.estado === 'ABIERTO' && (!v.data.jornada || v.data.jornada.actual);
+  pg.addEventListener('change', e => {
+    if (e.target.id !== 'sel-jornada') return;
+    const j = v.data.jornadas.find(x => x.id === e.target.value);
+    v.jornadaSel = j && !j.actual ? j.id : '';
+    cargar();
+  });
   pg.addEventListener('input', e => {
     if (!enFormulario()) return;
     if (e.target.matches('[data-frv]')) {
@@ -510,10 +524,11 @@ export function vistaCierre(state, barId) {
       <div class="page-head">
         <div>
           <h1>Cierre ${esc(g.bar.nombre)} ${badge('CERRADO')}</h1>
-          <p class="muted">${esc(g.evento.nombre)} · ${fmtFecha(g.evento.fecha)}</p>
-          <p><strong>${esc(c.cerrado_nombre)}</strong> cerró ${esc(g.bar.nombre)} – ${esc(g.evento.nombre)} – ${esc(fmtFecha(c.cerrado_en))}${Number(c.version) > 1 ? ` <span class="badge badge-info">Versión ${esc(c.version)}</span>` : ''}</p>
+          <p class="muted">${esc(g.evento.nombre)}${jornadaTxt() || ' · ' + fmtFecha(g.evento.fecha)}</p>
+          <p><strong>${esc(c.cerrado_nombre)}</strong> cerró ${esc(g.bar.nombre)} – ${esc(g.evento.nombre)}${g.jornada ? ` (${esc(g.jornada.nombre)})` : ''} – ${esc(fmtFecha(c.cerrado_en))}${Number(c.version) > 1 ? ` <span class="badge badge-info">Versión ${esc(c.version)}</span>` : ''}</p>
         </div>
         <div class="toolbar no-print" style="margin:0">
+          ${selectorJornada()}
           <button class="btn" id="imprimir">Imprimir</button>
           ${g.puedeReabrir && g.evento.estado !== 'FINALIZADO' ? '<button class="btn btn-danger" id="reabrir">Reabrir bar</button>' : ''}
         </div>
@@ -548,7 +563,7 @@ export function vistaCierre(state, barId) {
     conservar: true,
     refresh: c => {
       // Solo refrescar el resultado; no pisar un conteo en curso.
-      if (v.data?.bar.estado === 'CERRADO' && c.includes(v.data.evento.id)) cargar();
+      if (v.data && !enFormulario() && c.includes(v.data.evento.id)) cargar();
     }
   };
 }

@@ -309,7 +309,8 @@ function actionCierresConfirmar_(ctx, d) {
     const calc = calcularCierre_(bar, d);
     const now = nowStr_();
     const cierreId = nextId_('CIE');
-    const version = Db.all('Cierres').filter(function (c) { return c.bar_id === bar.id; }).length + 1;
+    const jornadaId = jornadaActualId_(o.ev);
+    const version = Db.all('Cierres').filter(function (c) { return c.bar_id === bar.id && c.jornada_id === jornadaId; }).length + 1;
 
     // Movimientos de devolución (las abiertas devueltas se convierten en botellas parciales del depósito)
     const movs = [];
@@ -343,7 +344,7 @@ function actionCierresConfirmar_(ctx, d) {
       valor_personal: calc.valor_personal, valor_merma: calc.valor_merma,
       fondo: cj.fondo, efectivo: cj.efectivo, efectivo_desglose: cj.efectivo_desglose ? JSON.stringify(cj.efectivo_desglose) : '',
       tarjeta: cj.tarjeta, yappy: cj.yappy, movil_pago: cj.movil_pago,
-      gastos_json: cj.gastos.length ? JSON.stringify(cj.gastos) : '', gastos_total: cj.gastos_total,
+      gastos_json: cj.gastos.length ? JSON.stringify(cj.gastos) : '', gastos_total: cj.gastos_total, jornada_id: jornadaId,
       observaciones: String(d.observaciones || '').trim().slice(0, 500),
       cerrado_por: ctx.email, cerrado_nombre: ctx.nombre, cerrado_en: now,
       anulado_por: '', anulado_nombre: '', anulado_en: '', motivo_anulacion: ''
@@ -363,14 +364,15 @@ function actionCierresConfirmar_(ctx, d) {
       Db.insertMany('CierreConsumos', calc.consumos.map(function (c) {
         return {
           cierre_id: cierreId, evento_id: bar.evento_id, bar_id: bar.id, tipo: c.tipo, persona: c.persona, producto_id: c.producto_id,
-          cantidad: c.cantidad, medida: c.medida, equiv: c.equiv, precio_unitario: c.precio_unitario, valor: c.valor
+          cantidad: c.cantidad, medida: c.medida, equiv: c.equiv, precio_unitario: c.precio_unitario, valor: c.valor, jornada_id: jornadaId
         };
       }));
     }
     Db.update('Bares', bar, { estado: 'CERRADO', cierre_vigente_id: cierreId });
+    const jNombre = (Db.byId('Jornadas', jornadaId) || {}).nombre || '';
     bitacora_(ctx, 'CIERRE', 'Bares', bar.id, {
-      cierre: cierreId, version: version, evento: o.ev.nombre, bar: bar.nombre, total: calc.total_venta,
-      texto: ctx.nombre + ' cerró ' + bar.nombre + ' – ' + o.ev.nombre + ' – ' + now
+      cierre: cierreId, version: version, evento: o.ev.nombre, bar: bar.nombre, jornada: jNombre, total: calc.total_venta,
+      texto: ctx.nombre + ' cerró ' + bar.nombre + ' – ' + o.ev.nombre + (jNombre ? ' (' + jNombre + ')' : '') + ' – ' + now
     });
     bumpVersion_(bar.evento_id);
     bumpPermisos_(); // el estado del bar forma parte del contexto de cada usuario
@@ -463,23 +465,42 @@ function cierreConDetalle_(c, prods) {
   return o;
 }
 
-/** Cierre vigente + historial de versiones de un bar. Admins del evento. data: { bar_id } */
+/**
+ * Cierre vigente + historial de versiones de un bar. Admins del evento.
+ * data: { bar_id, jornada_id? }  (sin jornada = la actual; con una jornada anterior = solo consulta)
+ */
 function actionCierresGet_(ctx, d) {
   const bar = barParaCierre_(ctx, d.bar_id);
   const ev = Db.byId('Eventos', bar.evento_id);
+  const actual = jornadaActualId_(ev);
+  const jornadaId = d.jornada_id || actual;
+  const esActual = jornadaId === actual;
   const prods = {};
   Db.all('Productos').forEach(function (p) { prods[p.id] = p; });
-  const todos = Db.all('Cierres').filter(function (c) { return c.bar_id === bar.id; })
+  const delBar = Db.all('Cierres').filter(function (c) { return c.bar_id === bar.id; });
+  const todos = delBar.filter(function (c) { return c.jornada_id === jornadaId; })
     .sort(function (a, b) { return Number(b.version) - Number(a.version); });
+  const conCierre = {};
+  delBar.forEach(function (c) { if (c.estado === 'VIGENTE') conCierre[c.jornada_id] = Number(c.total_venta || 0); });
+  const jornadas = Db.all('Jornadas').filter(function (j) { return j.evento_id === ev.id; })
+    .sort(function (a, b) { return Number(a.orden) - Number(b.orden); })
+    .map(function (j) { return { id: j.id, nombre: j.nombre, actual: j.id === actual, total_venta: j.id in conCierre ? conCierre[j.id] : null }; });
+  const vigenteRow = esActual
+    ? (bar.cierre_vigente_id ? Db.byId('Cierres', bar.cierre_vigente_id) : null)
+    : todos.find(function (c) { return c.estado === 'VIGENTE'; }) || null;
   const pend = Db.all('Solicitudes').filter(function (s) { return s.bar_id === bar.id && s.estado === 'PENDIENTE'; }).length;
+  const barOut = limpio_(bar);
+  if (!esActual) barOut.estado = vigenteRow ? 'CERRADO' : 'SIN_CIERRE';
   return {
-    bar: limpio_(bar),
+    bar: barOut,
     evento: { id: ev.id, nombre: ev.nombre, fecha: ev.fecha, estado: ev.estado },
-    vigente: bar.cierre_vigente_id ? (function (c) { sinCostos_(ctx, c.lineas); return c; })(cierreConDetalle_(Db.byId('Cierres', bar.cierre_vigente_id), prods)) : null,
+    jornada: (function (j) { return j ? { id: j.id, nombre: j.nombre, actual: esActual } : null; })(Db.byId('Jornadas', jornadaId)),
+    jornadas: jornadas,
+    vigente: vigenteRow ? (function (c) { sinCostos_(ctx, c.lineas); return c; })(cierreConDetalle_(vigenteRow, prods)) : null,
     precios: (function (pr) { Object.keys(pr).forEach(function (k) { delete pr[k].origen; }); return pr; })(preciosResueltos_(bar.evento_id, bar.id)),
     historial: todos.map(function (c) { return limpio_(c); }),
     solicitudes_pendientes: pend,
-    puedeReabrir: ctx.esAdmin
+    puedeReabrir: ctx.esAdmin && esActual
   };
 }
 
@@ -506,7 +527,11 @@ function actionReportesVentas_(ctx, d) {
   const barZona = {};
   bares.forEach(function (b) { barNombre[b.id] = b.nombre; barZona[b.id] = b.zona || ''; });
 
-  const cierres = Db.all('Cierres').filter(function (c) { return c.estado === 'VIGENTE' && eventos[c.evento_id]; });
+  const jornadasAll = {};
+  Db.all('Jornadas').forEach(function (j) { jornadasAll[j.id] = j; });
+  const cierres = Db.all('Cierres').filter(function (c) {
+    return c.estado === 'VIGENTE' && eventos[c.evento_id] && (!d.jornada_id || c.jornada_id === d.jornada_id);
+  });
   const ids = {};
   cierres.forEach(function (c) { ids[c.id] = c; });
   const numC = function (k) { return round2_(cierres.reduce(function (s, c) { return s + (Number(c[k]) || 0); }, 0)); };
@@ -554,6 +579,7 @@ function actionReportesVentas_(ctx, d) {
     return {
       cierre_id: c.id, evento_id: c.evento_id, evento: eventos[c.evento_id].nombre, bar_id: c.bar_id, bar: barNombre[c.bar_id] || c.bar_id,
       zona: barZona[c.bar_id] || '',
+      jornada_id: c.jornada_id || '', jornada: (jornadasAll[c.jornada_id] || {}).nombre || '',
       version: c.version, total_venta: Number(c.total_venta || 0),
       dinero_reportado: c.dinero_reportado === '' ? null : Number(c.dinero_reportado),
       diferencia: c.diferencia === '' ? null : Number(c.diferencia),
@@ -600,6 +626,18 @@ function actionReportesVentas_(ctx, d) {
     porEvento: porEvento,
     porBar: porBar,
     porPersona: porPersona,
+    porJornada: (function () {
+      const z = {};
+      porBar.forEach(function (b) {
+        const k = b.jornada_id || '-';
+        const j = jornadasAll[b.jornada_id] || {};
+        const x = z[k] = z[k] || { jornada_id: b.jornada_id, jornada: j.nombre || '—', evento: b.evento, fecha: j.fecha || '', turno: j.turno || '', orden: Number(j.orden) || 0, bares_cerrados: 0, total_venta: 0 };
+        x.bares_cerrados++;
+        x.total_venta = round2_(x.total_venta + b.total_venta);
+      });
+      return Object.keys(z).map(function (k) { return z[k]; })
+        .sort(function (a, b) { return a.evento.localeCompare(b.evento) || a.orden - b.orden; });
+    })(),
     porZona: (function () {
       const z = {};
       porBar.forEach(function (b) {

@@ -467,3 +467,17 @@ fieldset.grupo legend small { font-weight: 400; color: var(--muted); }
 @media (min-width: 721px) { .modal .tabla-wrap .tabla { min-width: 720px; } }
 .cl-nums { align-items: flex-end; }
 .cl-nums .field > span { min-height: 2.4em; display: flex; align-items: flex-end; }
+
+
+/* ======================= Etapa 8 ======================= */
+.jornada-card { padding: .9rem 1.1rem; }
+.jornada-head { display: flex; justify-content: space-between; align-items: center; gap: 1rem; flex-wrap: wrap; }
+.jornada-head small { display: block; }
+.jornada-nombre { display: block; font-size: 1.3rem; }
+.jornadas-lista { margin-top: .6rem; }
+.jornadas-lista summary { cursor: pointer; color: var(--primary-dark); font-weight: 600; }
+.jornadas-lista ol { margin: .5rem 0 0; padding-left: 1.4rem; }
+.jornadas-lista li { display: flex; justify-content: space-between; gap: .5rem; padding: .35rem 0; border-bottom: 1px solid var(--border); }
+.jornadas-lista li.actual { font-weight: 700; }
+.selector-jornada { display: inline-flex; align-items: center; gap: .4rem; font-size: .9rem; color: var(--muted); }
+.selector-jornada select { width: auto; min-height: 38px; }

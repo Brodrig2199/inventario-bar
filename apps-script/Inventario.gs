@@ -12,13 +12,18 @@
  * (cantidades en unidades o botellas equivalentes; los movimientos guardan el efecto sobre el depósito,
  *  por eso se invierte el signo).
  */
-function entregadoBar_(barId) {
+function entregadoBar_(barId, jornadaId) {
   const out = {};
+  if (!jornadaId) {
+    const bar = Db.byId('Bares', barId);
+    const ev = bar ? Db.byId('Eventos', bar.evento_id) : null;
+    jornadaId = ev ? jornadaActualId_(ev) : '';
+  }
   const get = function (pid) {
     return out[pid] = out[pid] || { inicial: 0, reposicion: 0, retiro: 0, cerradas: 0, abiertas: [], abiertas_equiv: 0, total: 0 };
   };
   Db.all('Movimientos').forEach(function (m) {
-    if (m.bar_id !== barId || TIPOS_ENTREGA.indexOf(m.tipo) === -1) return;
+    if (m.bar_id !== barId || TIPOS_ENTREGA.indexOf(m.tipo) === -1 || m.jornada_id !== jornadaId) return;
     const e = get(m.producto_id);
     const cant = -Number(m.cantidad || 0);
     if (m.tipo === 'ASIGNACION') e.inicial += cant;
@@ -136,7 +141,8 @@ function actionInventarioAsignar_(ctx, d) {
 function actionInventarioBar_(ctx, d) {
   const bar = requireAccesoBar_(ctx, d.bar_id);
   const ev = Db.byId('Eventos', bar.evento_id);
-  const ent = entregadoBar_(bar.id);
+  const jornada = Db.byId('Jornadas', jornadaActualId_(ev));
+  const ent = entregadoBar_(bar.id, jornada.id);
   const prods = {};
   Db.all('Productos').forEach(function (p) { prods[p.id] = p; });
 
@@ -153,7 +159,7 @@ function actionInventarioBar_(ctx, d) {
   const grupos = {};
   const orden = [];
   Db.all('Movimientos').forEach(function (m) {
-    if (m.bar_id !== bar.id || TIPOS_ENTREGA.indexOf(m.tipo) === -1) return;
+    if (m.bar_id !== bar.id || TIPOS_ENTREGA.indexOf(m.tipo) === -1 || m.jornada_id !== jornada.id) return;
     const key = m.ref_id || m.id;
     if (!grupos[key]) {
       grupos[key] = { ref: key, tipo: m.tipo, fecha: m.fecha, usuario: m.usuario_nombre, motivo: m.motivo, items: [] };
@@ -168,6 +174,7 @@ function actionInventarioBar_(ctx, d) {
   return {
     bar: limpio_(bar),
     evento: { id: ev.id, nombre: ev.nombre, fecha: ev.fecha, estado: ev.estado },
+    jornada: { id: jornada.id, nombre: jornada.nombre },
     productos: productos,
     historial: orden.reverse().map(function (k) { return grupos[k]; })
   };

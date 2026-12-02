@@ -45,7 +45,7 @@ export async function verEntregado(barId, titulo) {
   try {
     const r = await call('inventario.bar', { bar_id: barId });
     const el = $('#ent', m.form);
-    if (el) el.innerHTML = `<div class="tabla-wrap">${tablaEntregado(r.productos)}</div>${historialHtml(r.historial)}`;
+    if (el) el.innerHTML = `${r.jornada ? `<p class="muted" style="margin-top:0">Jornada: <strong>${esc(r.jornada.nombre)}</strong></p>` : ''}<div class="tabla-wrap">${tablaEntregado(r.productos)}</div>${historialHtml(r.historial)}`;
   } catch (e) {
     const el = $('#ent', m.form);
     if (el) el.innerHTML = `<div class="tabla-vacia">${esc(e.message)}</div>`;

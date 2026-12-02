@@ -54,7 +54,7 @@ export function vistaBar(state, ev, bar) {
       <div class="bar-hero">
         <div>
           <h1>${esc(bar.nombre)}</h1>
-          <p>${esc(ev.nombre)} · ${fmtFecha(ev.fecha)}</p>
+          <p>${esc(ev.nombre)} · ${ev.jornada ? esc(ev.jornada.nombre) : fmtFecha(ev.fecha)}</p>
         </div>
         ${badge(bar.estado)}
       </div>
