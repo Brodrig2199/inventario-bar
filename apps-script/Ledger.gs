@@ -156,7 +156,7 @@ function recalcularDeposito() {
     bumpVersion_(null);
     const msg = diferencias.length ? 'Se corrigieron diferencias:\n' + diferencias.join('\n') : 'El depósito cuadra con los movimientos.';
     bitacora_(null, 'RECALCULAR_DEPOSITO', 'Deposito', '', { diferencias: diferencias });
-    try { SpreadsheetApp.getUi().alert(msg); } catch (e) { console.log(msg); }
+    aviso_(msg);
     return msg;
   });
 }

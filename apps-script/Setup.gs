@@ -186,6 +186,13 @@ function seedDatosPrueba() {
   aviso_('Datos de prueba cargados: 1 evento, 2 bares, 2 cajeras (' + SEED_CAJERA_1 + ', ' + SEED_CAJERA_2 + ').');
 }
 
+/**
+ * Aviso que NO detiene la ejecución: queda en el "Registro de ejecución" del editor y aparece como
+ * notificación abajo a la derecha en la hoja de cálculo (si está abierta).
+ * (Antes usaba un cuadro con "Aceptar": si se ejecutaba desde el editor, el cuadro quedaba esperando
+ *  en la pestaña de la hoja y la función terminaba por "tiempo máximo de ejecución".)
+ */
 function aviso_(msg) {
-  try { SpreadsheetApp.getUi().alert(msg); } catch (e) { console.log(msg); }
+  console.log(msg);
+  try { ss_().toast(msg, 'Inventario Bar', 15); } catch (e) { /* sin hoja abierta */ }
 }
