@@ -101,7 +101,7 @@ Seguridad:
 1. En el editor de Apps Script, seleccione la función **`setup`** y pulse **Ejecutar**. Acepte los permisos que pide Google: es su propio script.
    Se crean todas las hojas y usted queda como **administrador general** en la hoja `Admins`.
 2. Ejecute **`prepararDemo`** (carga los datos de prueba y activa el modo demo, ver arriba). Si prefiere probar con cuentas Google reales, cambie antes `SEED_CAJERA_1` y `SEED_CAJERA_2` en `Setup.gs` y ejecute **`seedDatosPrueba`**.
-3. (Opcional) Esto crea 6 productos, el stock inicial, una botella de ron abierta a la mitad, "Evento de Prueba" con Bar 1 y Bar 2, las 2 cajeras, usted como admin del evento y una asignación inicial a cada bar.
+3. Los datos de prueba son: 6 productos con cajas y costos y un cóctel sin inventario, el stock inicial, una botella de ron abierta a la mitad, y "Evento de Prueba" con Bar 1 y Bar 2. También incluyen las cajeras demo, usted como admin del evento y una asignación inicial a cada bar.
 
 Al recargar la hoja aparece el menú **Inventario**, con las mismas funciones y con *Recalcular depósito (auditoría)*.
 
