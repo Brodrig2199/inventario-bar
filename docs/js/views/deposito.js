@@ -1,7 +1,7 @@
 // Depósito: stock actual (incluye botellas abiertas), entradas, ajustes e historial.
 // El admin general puede modificar; el admin de evento solo consulta.
 import { call } from '../api.js';
-import { $, esc, render, toast, fmtNum, fmtFrac, fmtFecha, modal, isModalOpen, fraccionPicker } from '../ui.js';
+import { $, esc, render, toast, fmtNum, fmtFrac, fmtFecha, fmtMoney, fmtCajas, modal, isModalOpen, fraccionPicker } from '../ui.js';
 
 const TIPO_MOV = {
   INICIAL: 'Inventario inicial', ENTRADA: 'Compra', AJUSTE: 'Ajuste', ASIGNACION: 'Asignación',
@@ -41,6 +41,7 @@ export function vistaDeposito(state) {
     try {
       const r = await call('deposito.stock');
       v.productos = r.productos;
+      v.valor = r.valor_costo;
       $('#actualizado').textContent = `Actualizado ${fmtFecha(r.serverTime)}`;
       pintar();
     } catch (e) {
@@ -56,7 +57,8 @@ export function vistaDeposito(state) {
       <div class="stat"><strong>${ps.length}</strong><small>Productos</small></div>
       <div class="stat"><strong>${fmtNum(ps.filter(p => p.tipo === 'BOTELLA').reduce((s, p) => s + p.cantidad, 0))}</strong><small>Botellas cerradas</small></div>
       <div class="stat"><strong>${abiertas}</strong><small>Botellas abiertas</small></div>
-      <div class="stat"><strong class="${sinStock ? 'neg' : ''}">${sinStock}</strong><small>Sin stock</small></div>`;
+      <div class="stat"><strong class="${sinStock ? 'neg' : ''}">${sinStock}</strong><small>Sin stock</small></div>
+      ${v.valor !== undefined && v.valor !== null ? `<div class="stat"><strong>${fmtMoney(v.valor)}</strong><small>Valor al costo</small></div>` : ''}`;
 
     const q = v.q.trim().toLowerCase();
     const lista = ps.filter(p => (!v.tipo || p.tipo === v.tipo) && (!q || `${p.nombre} ${p.categoria}`.toLowerCase().includes(q)));
@@ -66,13 +68,13 @@ export function vistaDeposito(state) {
     }
     $('#lista').innerHTML = `
       <table class="tabla">
-        <thead><tr><th>Producto</th><th class="num">Cerradas / unidades</th><th>Abiertas</th><th class="num">Total</th>${editable ? '<th></th>' : ''}</tr></thead>
+        <thead><tr><th>Producto</th><th class="num">Cerradas / unidades</th><th>Abiertas</th><th class="num">Total</th>${v.valor !== undefined ? '<th class="num">Valor al costo</th>' : ''}${editable ? '<th></th>' : ''}</tr></thead>
         <tbody>
           ${lista.map(p => `
             <tr class="${p.activo ? '' : 'inactivo'}">
               <td class="td-main"><strong>${esc(p.nombre)}</strong>
-                <small>${p.tipo === 'BOTELLA' ? `${esc(p.presentacion)} · ${fmtNum(p.tragos_por_botella)} tragos` : esc(p.unidad)}${p.activo ? '' : ' · desactivado'}</small></td>
-              <td class="num ${p.cantidad <= 0 ? 'neg' : ''}" data-label="${p.tipo === 'BOTELLA' ? 'Cerradas' : 'Unidades'}">${fmtNum(p.cantidad)}</td>
+                <small>${p.tipo === 'BOTELLA' ? `${esc(p.presentacion)} · ${fmtNum(p.tragos_por_botella)} tragos` : esc(p.unidad)}${p.unidades_por_caja > 1 ? ` · caja de ${p.unidades_por_caja}` : ''}${p.activo ? '' : ' · desactivado'}</small></td>
+              <td class="num ${p.cantidad <= 0 ? 'neg' : ''}" data-label="${p.tipo === 'BOTELLA' ? 'Cerradas' : 'Unidades'}">${fmtNum(p.cantidad)}${fmtCajas(p.cantidad, p.unidades_por_caja) ? `<small>${fmtCajas(p.cantidad, p.unidades_por_caja)}</small>` : ''}</td>
               <td data-label="Abiertas">${p.tipo !== 'BOTELLA' ? '<span class="muted">—</span>'
                 : p.abiertas.length
                   ? p.abiertas.map(b => editable
@@ -80,6 +82,7 @@ export function vistaDeposito(state) {
                       : `<span class="chip chip-sm">${fmtFrac(b.fraccion)}</span>`).join(' ')
                   : '<span class="muted">ninguna</span>'}</td>
               <td class="num" data-label="Total">${p.tipo === 'BOTELLA' ? `<strong>${fmtNum(p.total)}</strong> <small>botellas</small>` : `<strong>${fmtNum(p.total)}</strong>`}</td>
+              ${v.valor !== undefined ? `<td class="num" data-label="Valor al costo">${p.valor_costo === null ? '<span class="muted">sin costo</span>' : fmtMoney(p.valor_costo)}${p.costo_unitario !== null ? `<small>${fmtMoney(p.costo_unitario)} c/u</small>` : ''}</td>` : ''}
               ${editable ? `<td class="acc">
                 <button class="btn btn-sm" data-ajuste="${esc(p.id)}">Ajustar</button>
                 <button class="btn btn-sm" data-hist="${esc(p.id)}">Historial</button>
@@ -115,13 +118,17 @@ export function vistaDeposito(state) {
 /* ---------- Entrada (compra o inventario inicial) ---------- */
 function formEntrada(productos, alGuardar) {
   const activos = productos.filter(p => p.activo);
+  const porId = Object.fromEntries(activos.map(p => [p.id, p]));
   const opciones = `<option value="">Producto…</option>` + activos.map(p =>
-    `<option value="${esc(p.id)}">${esc(p.nombre)}${p.tipo === 'BOTELLA' ? ` (${esc(p.presentacion)}, botellas cerradas)` : ` (${esc(p.unidad)})`}</option>`).join('');
+    `<option value="${esc(p.id)}">${esc(p.nombre)}${p.tipo === 'BOTELLA' ? ` (${esc(p.presentacion)})` : ` (${esc(p.unidad)})`}${p.unidades_por_caja > 1 ? ` · caja de ${p.unidades_por_caja}` : ''}</option>`).join('');
   const linea = () => `
-    <div class="linea">
+    <div class="linea linea-entrada">
       <select name="producto_id" required aria-label="Producto">${opciones}</select>
-      <input name="cantidad" type="number" min="1" step="1" inputmode="numeric" placeholder="Cant." required aria-label="Cantidad">
+      <input data-k="cajas" type="number" min="0" step="1" inputmode="numeric" placeholder="Cajas" aria-label="Cajas">
+      <input data-k="unidades" type="number" min="0" step="1" inputmode="numeric" placeholder="Unid." aria-label="Unidades sueltas">
+      <input data-k="costo_caja" type="number" min="0" step="0.01" inputmode="decimal" placeholder="Costo caja" aria-label="Costo por caja (opcional)">
       <button type="button" class="quitar" aria-label="Quitar línea">×</button>
+      <small class="linea-total" data-total></small>
     </div>`;
 
   modal({
@@ -135,7 +142,8 @@ function formEntrada(productos, alGuardar) {
       <div class="lineas" id="lineas">${linea()}</div>
       <button type="button" class="btn btn-sm" id="mas">+ Agregar producto</button>
       <label class="field" style="margin-top:1rem"><span>Nota (proveedor, factura…)</span><input name="nota" maxlength="200"></label>
-      <p class="hint">Las botellas se registran cerradas. Para cargar una botella ya abierta use <strong>Ajustar → Agregar botella abierta</strong>.</p>`,
+      <p class="hint">Cantidad = cajas × unidades por caja + unidades sueltas. El <strong>costo por caja</strong> es opcional: si lo pone, actualiza el costo del producto.
+        Las botellas se registran cerradas; para una ya abierta use <strong>Ajustar → Agregar botella abierta</strong>.</p>`,
     submit: 'Registrar entrada',
     onOpen(form) {
       const cont = $('#lineas', form);
@@ -146,11 +154,25 @@ function formEntrada(productos, alGuardar) {
       cont.addEventListener('click', e => {
         if (e.target.closest('.quitar') && cont.children.length > 1) e.target.closest('.linea').remove();
       });
+      const total = l => {
+        const p = porId[l.querySelector('select').value];
+        const cj = Number(l.querySelector('[data-k=cajas]').value) || 0;
+        const u = Number(l.querySelector('[data-k=unidades]').value) || 0;
+        const upc = p ? p.unidades_por_caja : 1;
+        l.querySelector('[data-total]').textContent = p && (cj || u) ? `= ${fmtNum(cj * upc + u)} ${p.tipo === 'BOTELLA' ? 'botellas' : p.unidad + 's'}` : '';
+        const cc = l.querySelector('[data-k=costo_caja]');
+        cc.placeholder = p && p.costo_caja !== undefined && p.costo_caja !== '' ? `Costo caja (${fmtMoney(p.costo_caja)})` : 'Costo caja';
+        l.querySelector('[data-k=cajas]').disabled = !!p && upc <= 1;
+      };
+      cont.addEventListener('input', e => total(e.target.closest('.linea')));
+      cont.addEventListener('change', e => total(e.target.closest('.linea')));
     },
     async onSubmit(datos, form) {
       const items = [...form.querySelectorAll('.linea')].map(l => ({
         producto_id: l.querySelector('select').value,
-        cantidad: l.querySelector('input').value
+        cajas: l.querySelector('[data-k=cajas]').value,
+        unidades: l.querySelector('[data-k=unidades]').value,
+        costo_caja: l.querySelector('[data-k=costo_caja]').value
       }));
       const r = await call('deposito.entrada', { tipo: datos.tipo, nota: datos.nota, items });
       toast(`Entrada registrada (${r.movimientos} producto${r.movimientos === 1 ? '' : 's'})`, 'ok');

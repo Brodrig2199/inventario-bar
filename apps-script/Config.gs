@@ -10,7 +10,7 @@ const CONFIG = {
   SPREADSHEET_ID: '',
 
   // Zona horaria para registrar fechas legibles en las hojas.
-  ZONA_HORARIA: 'America/Puerto_Rico',
+  ZONA_HORARIA: 'America/Panama',
 
   // Segundos máximos que una petición espera el candado antes de responder "ocupado".
   LOCK_TIMEOUT_MS: 20000,

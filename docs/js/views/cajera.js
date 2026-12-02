@@ -136,6 +136,7 @@ export function vistaPedir(state, ev, bar) {
               <button type="button" data-d="-1" aria-label="Quitar uno de ${esc(p.nombre)}" ${n ? '' : 'disabled'}>−</button>
               <input type="number" inputmode="numeric" min="0" max="999" step="1" value="${n || ''}" placeholder="0" aria-label="Cantidad de ${esc(p.nombre)}">
               <button type="button" data-d="1" aria-label="Agregar uno de ${esc(p.nombre)}">+</button>
+              ${p.unidades_por_caja > 1 ? `<button type="button" class="mas-caja" data-d="${p.unidades_por_caja}" aria-label="Agregar una caja de ${p.unidades_por_caja}">+${p.unidades_por_caja}</button>` : ''}
             </div>
           </div>`;
         }).join('')}
@@ -183,7 +184,7 @@ export function vistaPedir(state, ev, bar) {
 
   (async () => {
     try {
-      v.productos = await call('productos.list');
+      v.productos = (await call('productos.list')).filter(p => p.tipo !== 'SERVICIO');
       // El borrador puede tener productos que ya no existen o están desactivados
       Object.keys(v.cant).forEach(id => { if (!v.productos.some(p => p.id === id)) delete v.cant[id]; });
       pintar();

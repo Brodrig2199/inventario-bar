@@ -2,11 +2,14 @@
  * CIERRE DE BAR, REAPERTURA Y REPORTES DE VENTA
  *
  * Por producto:
- *   UNIDAD : vendido = entregado − devuelto ; venta = vendido × precio_unidad
+ *   UNIDAD : vendido = entregado − devuelto ; paquetes = ⌊vendido ÷ unidades_por_venta⌋ ; venta = paquetes × precio
+ *            (unidades_por_venta = 1 → se venden sueltas; las que no completan un paquete se informan como "sueltas")
  *   BOTELLA: devuelto = cerradas + Σ fracciones de las abiertas
  *            botellas vendidas = entregado − devuelto
  *            tragos = ⌊botellas vendidas × tragos_por_botella⌋   (redondeo hacia abajo)
  *            venta = tragos × precio_trago
+ * Precios: los del bar > los del evento > el precio base del producto (ver Precios.gs).
+ * Costo: se guarda el costo unitario vigente al cerrar (solo lo ve el admin general).
  * Lo devuelto regresa al depósito (las abiertas como botellas parciales).
  * El bar queda CERRADO; solo el administrador general puede reabrirlo.
  */
@@ -23,6 +26,7 @@ function calcularCierre_(bar, conteo, dineroReportado) {
   const ent = entregadoBar_(bar.id);
   const prods = {};
   Db.all('Productos').forEach(function (p) { prods[p.id] = p; });
+  const precios = preciosResueltos_(bar.evento_id, bar.id);
 
   Object.keys(conteo).forEach(function (pid) {
     const c = conteo[pid] || {};
@@ -37,6 +41,8 @@ function calcularCierre_(bar, conteo, dineroReportado) {
     const e = ent[pid];
     if (!(e.total > 0)) return;
     const p = prods[pid];
+    const pr = precios[pid];
+    const cu = costoUnitario_(p);
     const c = conteo[pid] || {};
     const base = {
       producto_id: pid, nombre: p.nombre, tipo: p.tipo, unidad: p.unidad, presentacion: p.presentacion,
@@ -46,10 +52,14 @@ function calcularCierre_(bar, conteo, dineroReportado) {
       const dev = num_(c.cerradas === undefined || c.cerradas === '' ? 0 : c.cerradas, 'Devuelto de ' + p.nombre, { min: 0, int: true });
       if (dev > e.total) throw new AppError(p.nombre + ': no se puede devolver ' + dev + ', solo se entregaron ' + e.total + '.', 'VALIDATION');
       const vendido = e.total - dev;
-      const precio = Number(p.precio_unidad) || 0;
+      const precio = Number(pr.precio_unidad) || 0;
+      const upv = Number(pr.unidades_por_venta) || 1;
+      const paquetes = Math.floor(vendido / upv + EPS);
       lineas.push(Object.assign(base, {
         dev_cerradas: dev, dev_fracciones: [], dev_total: dev, vendido: vendido,
-        tragos_por_botella: '', tragos_vendidos: '', precio_aplicado: precio, monto: round2_(vendido * precio)
+        tragos_por_botella: '', tragos_vendidos: '', precio_aplicado: precio, monto: round2_(paquetes * precio),
+        unidades_por_venta: upv, paquetes_vendidos: paquetes, unidades_sueltas: vendido - paquetes * upv,
+        costo_unitario: cu === null ? '' : cu, costo_total: cu === null ? '' : round2_(vendido * cu)
       }));
     } else {
       const cerr = num_(c.cerradas === undefined || c.cerradas === '' ? 0 : c.cerradas, 'Botellas cerradas devueltas de ' + p.nombre, { min: 0, int: true });
@@ -72,10 +82,12 @@ function calcularCierre_(bar, conteo, dineroReportado) {
       const vendido = round4_(e.total - devTotal);
       const tpb = Number(p.tragos_por_botella) || 0;
       const tragos = Math.floor(vendido * tpb + EPS);
-      const precio = Number(p.precio_trago) || 0;
+      const precio = Number(pr.precio_trago) || 0;
       lineas.push(Object.assign(base, {
         dev_cerradas: cerr, dev_fracciones: fr, dev_total: devTotal, vendido: vendido,
-        tragos_por_botella: tpb, tragos_vendidos: tragos, precio_aplicado: precio, monto: round2_(tragos * precio)
+        tragos_por_botella: tpb, tragos_vendidos: tragos, precio_aplicado: precio, monto: round2_(tragos * precio),
+        unidades_por_venta: '', paquetes_vendidos: '', unidades_sueltas: '',
+        costo_unitario: cu === null ? '' : cu, costo_total: cu === null ? '' : round2_(vendido * cu)
       }));
     }
   });
@@ -99,10 +111,17 @@ function barParaCierre_(ctx, barId) {
 }
 
 /** Vista previa (no guarda). data: { bar_id, conteo, dinero_reportado } */
+function sinCostos_(ctx, lineas) {
+  if (!ctx.esAdmin) lineas.forEach(function (l) { delete l.costo_unitario; delete l.costo_total; });
+  return lineas;
+}
+
 function actionCierresPreview_(ctx, d) {
   const bar = barParaCierre_(ctx, d.bar_id);
   barOperable_(bar.id);
-  return calcularCierre_(bar, d.conteo, d.dinero_reportado);
+  const calc = calcularCierre_(bar, d.conteo, d.dinero_reportado);
+  sinCostos_(ctx, calc.lineas);
+  return calc;
 }
 
 /** Confirma el cierre. data: { bar_id, conteo, dinero_reportado, observaciones } */
@@ -154,7 +173,9 @@ function actionCierresConfirmar_(ctx, d) {
         cierre_id: cierreId, producto_id: l.producto_id, tipo: l.tipo,
         entregado_inicial: l.entregado_inicial, entregado_reposicion: l.entregado_reposicion, entregado_total: l.entregado_total,
         dev_cerradas: l.dev_cerradas, dev_fracciones: l.dev_fracciones.join(';'), dev_total: l.dev_total, vendido: l.vendido,
-        tragos_por_botella: l.tragos_por_botella, tragos_vendidos: l.tragos_vendidos, precio_aplicado: l.precio_aplicado, monto: l.monto
+        tragos_por_botella: l.tragos_por_botella, tragos_vendidos: l.tragos_vendidos, precio_aplicado: l.precio_aplicado, monto: l.monto,
+        unidades_por_venta: l.unidades_por_venta, paquetes_vendidos: l.paquetes_vendidos, unidades_sueltas: l.unidades_sueltas,
+        costo_unitario: l.costo_unitario, costo_total: l.costo_total
       };
     }));
     Db.update('Bares', bar, { estado: 'CERRADO', cierre_vigente_id: cierreId });
@@ -256,7 +277,8 @@ function actionCierresGet_(ctx, d) {
   return {
     bar: limpio_(bar),
     evento: { id: ev.id, nombre: ev.nombre, fecha: ev.fecha, estado: ev.estado },
-    vigente: bar.cierre_vigente_id ? cierreConDetalle_(Db.byId('Cierres', bar.cierre_vigente_id), prods) : null,
+    vigente: bar.cierre_vigente_id ? (function (c) { sinCostos_(ctx, c.lineas); return c; })(cierreConDetalle_(Db.byId('Cierres', bar.cierre_vigente_id), prods)) : null,
+    precios: (function (pr) { Object.keys(pr).forEach(function (k) { delete pr[k].origen; }); return pr; })(preciosResueltos_(bar.evento_id, bar.id)),
     historial: todos.map(function (c) { return limpio_(c); }),
     solicitudes_pendientes: pend,
     puedeReabrir: ctx.esAdmin
@@ -283,7 +305,8 @@ function actionReportesVentas_(ctx, d) {
   Db.all('Productos').forEach(function (p) { prods[p.id] = p; });
   const bares = Db.all('Bares').filter(function (b) { return eventos[b.evento_id]; });
   const barNombre = {};
-  bares.forEach(function (b) { barNombre[b.id] = b.nombre; });
+  const barZona = {};
+  bares.forEach(function (b) { barNombre[b.id] = b.nombre; barZona[b.id] = b.zona || ''; });
 
   const cierres = Db.all('Cierres').filter(function (c) { return c.estado === 'VIGENTE' && eventos[c.evento_id]; });
   const ids = {};
@@ -294,17 +317,25 @@ function actionReportesVentas_(ctx, d) {
     if (!ids[dd.cierre_id]) return;
     const p = prods[dd.producto_id] || { nombre: dd.producto_id };
     const x = porProducto[dd.producto_id] = porProducto[dd.producto_id] ||
-      { producto_id: dd.producto_id, nombre: p.nombre, tipo: dd.tipo, unidad: p.unidad, entregado: 0, devuelto: 0, vendido: 0, tragos: 0, monto: 0 };
+      { producto_id: dd.producto_id, nombre: p.nombre, tipo: dd.tipo, unidad: p.unidad, entregado: 0, devuelto: 0, vendido: 0, tragos: 0, monto: 0, costo: 0, sin_costo: false };
     x.entregado = round4_(x.entregado + Number(dd.entregado_total || 0));
     x.devuelto = round4_(x.devuelto + Number(dd.dev_total || 0));
     x.vendido = round4_(x.vendido + Number(dd.vendido || 0));
     x.tragos += Number(dd.tragos_vendidos || 0);
     x.monto = round2_(x.monto + Number(dd.monto || 0));
+    if (dd.costo_total === '' || dd.costo_total === null || dd.costo_total === undefined) x.sin_costo = true;
+    else x.costo = round2_(x.costo + Number(dd.costo_total));
+  });
+  Object.keys(porProducto).forEach(function (k) {
+    const x = porProducto[k];
+    if (ctx.esAdmin) x.utilidad = round2_(x.monto - x.costo);
+    else { delete x.costo; delete x.sin_costo; }
   });
 
   const porBar = cierres.map(function (c) {
     return {
       cierre_id: c.id, evento_id: c.evento_id, evento: eventos[c.evento_id].nombre, bar_id: c.bar_id, bar: barNombre[c.bar_id] || c.bar_id,
+      zona: barZona[c.bar_id] || '',
       version: c.version, total_venta: Number(c.total_venta || 0),
       dinero_reportado: c.dinero_reportado === '' ? null : Number(c.dinero_reportado),
       diferencia: c.diferencia === '' ? null : Number(c.diferencia),
@@ -328,8 +359,11 @@ function actionReportesVentas_(ctx, d) {
 
   const lista = Object.keys(porProducto).map(function (k) { return porProducto[k]; })
     .sort(function (a, b) { return b.monto - a.monto; });
+  const costoTotal = ctx.esAdmin ? round2_(lista.reduce(function (t, x) { return t + x.costo; }, 0)) : undefined;
   return {
     totales: {
+      costo: costoTotal,
+      utilidad: ctx.esAdmin ? round2_(porBar.reduce(function (s, x) { return s + x.total_venta; }, 0) - costoTotal) : undefined,
       total_venta: round2_(porBar.reduce(function (s, x) { return s + x.total_venta; }, 0)),
       bares_cerrados: porBar.length,
       bares_abiertos: bares.filter(function (b) { return b.estado !== 'CERRADO'; }).length,
@@ -338,6 +372,16 @@ function actionReportesVentas_(ctx, d) {
     },
     porEvento: porEvento,
     porBar: porBar,
+    porZona: (function () {
+      const z = {};
+      porBar.forEach(function (b) {
+        const k = b.zona || 'Sin zona';
+        const x = z[k] = z[k] || { zona: k, bares_cerrados: 0, total_venta: 0 };
+        x.bares_cerrados++;
+        x.total_venta = round2_(x.total_venta + b.total_venta);
+      });
+      return Object.keys(z).sort().map(function (k) { return z[k]; });
+    })(),
     porProducto: lista
   };
 }

@@ -60,7 +60,8 @@ function setup() {
   Db.flush();
   withLock_(function () {
     setConfigDefault_('nombre_empresa', 'Servicio de Bar');
-    setConfigDefault_('zona_horaria', CONFIG.ZONA_HORARIA);
+    const zona = Db.byId('Config', 'zona_horaria', 'clave');
+    if (zona) Db.update('Config', zona, { valor: CONFIG.ZONA_HORARIA }); else setConfigDefault_('zona_horaria', CONFIG.ZONA_HORARIA);
     setConfigDefault_('moneda', 'USD');
     setConfigDefault_('version_esquema', '1');
 

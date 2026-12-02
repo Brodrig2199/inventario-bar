@@ -408,3 +408,26 @@ h2.cat { font-size: .85rem; text-transform: uppercase; letter-spacing: .05em; co
   .tabla td::before { content: none !important; }
 }
 .field > .btn { align-self: flex-start; }
+
+
+/* ======================= Etapa 6 ======================= */
+.tipo-tag.servicio { background: #ecfdf5; color: #047857; }
+fieldset.grupo { border: 1px solid var(--border); border-radius: 12px; padding: .6rem 1rem .2rem; margin: .5rem 0 .8rem; }
+fieldset.grupo legend { font-weight: 700; font-size: .9rem; padding: 0 .3rem; }
+fieldset.grupo legend small { font-weight: 400; color: var(--muted); }
+.linea-entrada { grid-template-columns: minmax(0, 1fr) 4.8rem 4.8rem 6.8rem 44px; }
+.linea-entrada .linea-total { grid-column: 1 / -1; color: var(--muted); margin-top: -.2rem; }
+.linea-entrada .linea-total:empty { display: none; }
+@media (max-width: 600px) {
+  .linea-entrada { grid-template-columns: 1fr 1fr 1fr 44px; }
+  .linea-entrada select { grid-column: 1 / -1; }
+}
+.cj-u { display: inline-flex; gap: .3rem; justify-content: flex-end; }
+.cj-u input.cj { width: 3.8rem; text-align: right; }
+.tabla-asignar .cj-u input.cant { width: 4.6rem; }
+.cj-total { display: block; color: var(--muted); }
+.stepper .mas-caja { width: auto; padding: 0 .55rem; font-size: .95rem; background: #fff7ed; color: var(--primary-dark); border-color: #fed7aa; }
+.zona { font-weight: 600; font-size: .72rem; color: #4338ca; background: #eef2ff; padding: .1rem .45rem; border-radius: 6px; vertical-align: middle; }
+.tabla-precios input { width: 6.5rem; text-align: right; }
+.tabla-precios input::placeholder { color: #9ca3af; }
+.tabla-precios tr.sucio td { background: #fffbeb; }

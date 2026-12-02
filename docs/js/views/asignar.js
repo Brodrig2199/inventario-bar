@@ -1,6 +1,6 @@
 // Asignación (o retiro) de inventario de un bar. Solo admin general.
 import { call } from '../api.js';
-import { $, $$, esc, render, toast, fmtNum, fmtFrac, modal, isModalOpen, conBoton } from '../ui.js';
+import { $, $$, esc, render, toast, fmtNum, fmtFrac, modal, isModalOpen, conBoton, fmtCajas } from '../ui.js';
 
 export function vistaAsignar(state, barId) {
   document.getElementById('ctx-label').textContent = 'Asignar inventario';
@@ -34,6 +34,7 @@ export function vistaAsignar(state, barId) {
           const max = asignar ? p.cantidad : e.cerradas;
           const esB = p.tipo === 'BOTELLA';
           const abiertas = asignar ? (p.abiertas || []) : e.abiertas;
+          const upc = Number(p.unidades_por_caja) || Number(v.stock.find(s => s.id === p.id)?.unidades_por_caja) || 1;
           return `<tr>
             <td class="td-main"><strong>${esc(p.nombre)}</strong>
               <small>${esB ? `${esc(p.presentacion || '')} · botellas cerradas` : esc(p.unidad || '')}</small>
@@ -41,11 +42,15 @@ export function vistaAsignar(state, barId) {
                 <small>${asignar ? 'Abiertas en depósito' : 'Abiertas en el bar'} (toque para incluir):</small>
                 ${abiertas.map(b => `<button type="button" class="chip chip-sm" data-ab="${esc(b.id)}" aria-pressed="false">${fmtFrac(b.fraccion)}</button>`).join(' ')}
               </div>` : ''}</td>
-            <td class="num" data-label="${asignar ? 'En depósito' : 'Cerradas en el bar'}">${fmtNum(max)}${asignar && p.abiertas_equiv ? ` <small>+ ${fmtNum(p.abiertas_equiv)} abiertas</small>` : ''}</td>
+            <td class="num" data-label="${asignar ? 'En depósito' : 'Cerradas en el bar'}">${fmtNum(max)}${fmtCajas(max, upc) ? `<small>${fmtCajas(max, upc)}</small>` : ''}${asignar && p.abiertas_equiv ? ` <small>+ ${fmtNum(p.abiertas_equiv)} abiertas</small>` : ''}</td>
             <td class="num" data-label="Ya en el bar">${fmtNum(e.total)}</td>
             <td class="num" data-label="${asignar ? 'Asignar' : 'Retirar'}">
-              <input class="cant" type="number" min="0" max="${max}" step="1" inputmode="numeric" placeholder="0"
-                data-prod="${esc(p.id)}" data-nombre="${esc(p.nombre)}" ${max <= 0 ? 'disabled' : ''} aria-label="Cantidad de ${esc(p.nombre)}">
+              <div class="cj-u" data-prod="${esc(p.id)}" data-nombre="${esc(p.nombre)}" data-upc="${upc}" data-max="${max}">
+                ${upc > 1 ? `<input class="cj" type="number" min="0" step="1" inputmode="numeric" placeholder="cj" title="Cajas de ${upc}" ${max <= 0 ? 'disabled' : ''} aria-label="Cajas de ${esc(p.nombre)}">` : ''}
+                <input class="cant" type="number" min="0" step="1" inputmode="numeric" placeholder="${upc > 1 ? 'unid.' : '0'}"
+                  ${max <= 0 ? 'disabled' : ''} aria-label="Unidades de ${esc(p.nombre)}">
+              </div>
+              <small class="cj-total"></small>
             </td>
           </tr>`;
         }).join('')}</tbody>
@@ -75,16 +80,24 @@ export function vistaAsignar(state, barId) {
   }
 
   function seleccion() {
-    const items = $$('.cant', $('#pg')).filter(i => Number(i.value) > 0)
-      .map(i => ({ producto_id: i.dataset.prod, nombre: i.dataset.nombre, cantidad: Number(i.value), max: Number(i.max) }));
+    const items = $$('.cj-u', $('#pg')).map(c => {
+      const cj = Number(c.querySelector('.cj')?.value || 0);
+      const u = Number(c.querySelector('.cant').value || 0);
+      return { producto_id: c.dataset.prod, nombre: c.dataset.nombre, cantidad: cj * Number(c.dataset.upc) + u, max: Number(c.dataset.max), cj, u };
+    }).filter(i => i.cantidad > 0);
     const abiertas = $$('[data-ab].on', $('#pg')).map(b => ({ id: b.dataset.ab, nombre: b.closest('tr').querySelector('strong').textContent, frac: b.textContent }));
     return { items, abiertas };
   }
 
   function actualizarResumen() {
     const { items, abiertas } = seleccion();
-    const malos = items.filter(i => !Number.isInteger(i.cantidad) || i.cantidad > i.max);
-    $$('.cant', $('#pg')).forEach(i => i.classList.toggle('invalido', Number(i.value) > Number(i.max) || (i.value && !Number.isInteger(Number(i.value)))));
+    const malos = items.filter(i => !Number.isInteger(i.cj) || !Number.isInteger(i.u) || i.cantidad > i.max);
+    $$('.cj-u', $('#pg')).forEach(c => {
+      const it = items.find(i => i.producto_id === c.dataset.prod);
+      c.querySelectorAll('input').forEach(i => i.classList.toggle('invalido', !!it && malos.includes(it)));
+      const t = c.parentElement.querySelector('.cj-total');
+      t.textContent = it && Number(c.dataset.upc) > 1 && it.cj ? `= ${fmtNum(it.cantidad)}` : '';
+    });
     const n = items.length + abiertas.length;
     $('#resumen').textContent = malos.length
       ? `Revise: ${malos.map(m => m.nombre).join(', ')} supera lo disponible`
@@ -94,7 +107,7 @@ export function vistaAsignar(state, barId) {
   }
 
   const pg = $('#pg');
-  pg.addEventListener('input', e => { if (e.target.classList.contains('cant')) actualizarResumen(); });
+  pg.addEventListener('input', e => { if (e.target.closest('.cj-u')) actualizarResumen(); });
   pg.addEventListener('change', e => { if (e.target.name === 'modo') { v.modo = e.target.value; pintar(); } });
   pg.addEventListener('click', e => {
     const ab = e.target.closest('[data-ab]');

@@ -105,6 +105,7 @@ export function vistaEventoAdmin(state, eventoId) {
         </div>
         <div class="toolbar" style="margin:0">
           ${fin() ? '' : `<a class="btn btn-primary" href="#/evento/${esc(ev.id)}">Panel de solicitudes</a>`}
+          <a class="btn" href="#/precios/${esc(ev.id)}">Precios</a>
           <button class="btn" id="editar">Editar</button>
           <select id="estado" aria-label="Estado del evento" style="width:auto">
             ${['PLANIFICADO', 'ACTIVO', 'FINALIZADO'].map(s => `<option value="${s}" ${s === ev.estado ? 'selected' : ''}>${s[0] + s.slice(1).toLowerCase()}</option>`).join('')}
@@ -125,9 +126,9 @@ export function vistaEventoAdmin(state, eventoId) {
         ${data.bares.map(b => `
           <div class="bar-card">
             <div class="bar-card-head">
-              <strong>${esc(b.nombre)}</strong>
+              <strong>${esc(b.nombre)}${b.zona ? ` <small class="zona">${esc(b.zona)}</small>` : ''}</strong>
               <span>${badge(b.estado)}
-                ${fin() ? '' : `<button class="icon-btn" data-renombrar="${esc(b.id)}" title="Renombrar" aria-label="Renombrar ${esc(b.nombre)}">✎</button>
+                ${fin() ? '' : `<button class="icon-btn" data-renombrar="${esc(b.id)}" title="Editar nombre y zona" aria-label="Editar ${esc(b.nombre)}">✎</button>
                 <button class="icon-btn" data-borrar="${esc(b.id)}" title="Eliminar" aria-label="Eliminar ${esc(b.nombre)}">🗑</button>`}</span>
             </div>
             <small class="muted">Cajeras</small>
@@ -161,8 +162,9 @@ export function vistaEventoAdmin(state, eventoId) {
     const t = e.target.closest('button');
     if (!t || !data) return;
     if (t.id === 'editar') return formEvento(data.evento, cargar);
-    if (t.id === 'nuevo-bar') return formBar({ evento_id: eventoId }, cargar);
-    if (t.dataset.renombrar) return formBar(data.bares.find(b => b.id === t.dataset.renombrar), cargar);
+    const zonas = [...new Set(data.bares.map(b => b.zona).filter(Boolean))];
+    if (t.id === 'nuevo-bar') return formBar({ evento_id: eventoId }, zonas, cargar);
+    if (t.dataset.renombrar) return formBar(data.bares.find(b => b.id === t.dataset.renombrar), zonas, cargar);
     if (t.dataset.entregado) return verEntregado(t.dataset.entregado, `Lo entregado – ${t.dataset.nombre}`);
     if (t.dataset.borrar) {
       const b = data.bares.find(x => x.id === t.dataset.borrar);
@@ -191,13 +193,17 @@ export function vistaEventoAdmin(state, eventoId) {
   return { conservar: true, refresh: c => { if (!isModalOpen() && !document.activeElement?.matches('input') && c.some(k => k === eventoId || k === 'permisos')) cargar(); } };
 }
 
-function formBar(bar, alGuardar) {
+function formBar(bar, zonas, alGuardar) {
   modal({
-    titulo: bar.id ? `Renombrar ${bar.nombre}` : 'Agregar bar',
-    html: `<label class="field"><span>Nombre del bar</span><input name="nombre" required maxlength="40" value="${esc(bar.nombre || '')}" placeholder="Ej. Bar 3, Bar VIP"></label>`,
+    titulo: bar.id ? `Editar ${bar.nombre}` : 'Agregar bar',
+    html: `
+      <label class="field"><span>Nombre del bar</span><input name="nombre" required maxlength="40" value="${esc(bar.nombre || '')}" placeholder="Ej. Bar 1 Arriba, Bar VIP"></label>
+      <label class="field"><span>Zona (opcional)</span><input name="zona" maxlength="40" list="zonas-dl" value="${esc(bar.zona || '')}" placeholder="Ej. Arriba, Lounge, Afuera">
+        <datalist id="zonas-dl">${zonas.map(z => `<option value="${esc(z)}">`).join('')}</datalist>
+        <small>Agrupa bares en los reportes (venta por zona).</small></label>`,
     submit: bar.id ? 'Guardar' : 'Agregar',
     async onSubmit(d) {
-      await call('bares.save', { id: bar.id, evento_id: bar.evento_id, nombre: d.nombre });
+      await call('bares.save', { id: bar.id, evento_id: bar.evento_id, nombre: d.nombre, zona: d.zona });
       toast('Bar guardado', 'ok');
       alGuardar();
     }

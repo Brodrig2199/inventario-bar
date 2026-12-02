@@ -47,6 +47,7 @@ function validarMovimientos_(movs) {
     if (TIPOS_MOV.indexOf(m.tipo) === -1) throw new AppError('Tipo de movimiento inválido: ' + m.tipo, 'VALIDATION');
     const p = productos[m.producto_id];
     if (!p) throw new AppError('Producto no existe: ' + m.producto_id, 'VALIDATION');
+    if (p.tipo === 'SERVICIO') throw new AppError(p.nombre + ' no lleva inventario (se registra solo como venta en el cierre).', 'VALIDATION');
     const cerradas = Number(m.cerradas || 0);
     const fraccion = Number(m.fraccion || 0);
     if (!isFinite(cerradas) || !isFinite(fraccion)) throw new AppError('Cantidad inválida para ' + p.nombre, 'VALIDATION');
@@ -90,7 +91,8 @@ function escribirMovimientos_(ctx, movs, productos, nuevoSaldo) {
       ref_id: m.ref_id || '',
       motivo: m.motivo || '',
       usuario_email: ctx ? ctx.email : 'sistema',
-      usuario_nombre: ctx ? ctx.nombre : 'Sistema'
+      usuario_nombre: ctx ? ctx.nombre : 'Sistema',
+      costo_unitario: m.costo_unitario === undefined ? '' : m.costo_unitario
     };
   });
   Db.insertMany('Movimientos', rows);

@@ -20,6 +20,10 @@ apps-script/   código del backend (se copia al editor de Apps Script)
 | 3 | Eventos, bares, personal, asignación inicial | ✅ |
 | 4 | Solicitudes de reposición | ✅ |
 | 5 | Cierre de bar, cálculos y consultas | ✅ |
+| 6 | Catálogo y precios: cajas, costos, paquetes, sin inventario, precios por evento/bar, zonas | ✅ |
+| 7 | Cierre ampliado: merma, cortesías y cuentas, botella/trago, cierre de caja completo | pendiente |
+| 8 | Jornadas (día/noche) dentro del evento | pendiente |
+| 9 | Generador de informes (Google Sheets / Excel) | pendiente |
 
 Decisiones: el admin general (dueño) gestiona el personal y la asignación inicial; el admin de evento aprueba solicitudes y hace cierres; las botellas abiertas del depósito se pueden reasignar; no hay turnos; los tragos vendidos se redondean hacia abajo.
 
@@ -31,10 +35,10 @@ Decisiones: el admin general (dueño) gestiona el personal y la asignación inic
 
 1. Cree una hoja nueva en Google Sheets, por ejemplo **"Inventario Bar"**.
 2. Abra **Extensiones → Apps Script**.
-3. En el editor, por cada archivo de `apps-script/` cree un archivo con el mismo nombre (`+` → *Secuencia de comandos*) y pegue el contenido:
-   `Config.gs`, `Db.gs`, `Auth.gs`, `Ledger.gs`, `Main.gs`, `Setup.gs`, `Productos.gs`, `Deposito.gs`, `Eventos.gs`, `Inventario.gs`, `Solicitudes.gs`, `Cierres.gs`.
-   El orden no importa.
-   Borre el `Código.gs` vacío.
+3. Pegue el backend en `Código.gs`. La forma más simple es un solo archivo:
+   - Ejecute `python generar-codigo-gs.py` en la carpeta del proyecto. Genera `para-pegar/Codigo.gs` con todo `apps-script/*.gs` junto.
+   - Copie ese archivo completo en `Código.gs`, reemplazando lo que tenga.
+   - Alternativa: crear en el editor un archivo por cada `.gs` de `apps-script/`, con el mismo nombre. El orden no importa.
 4. **Configuración del proyecto** (engranaje) → active *Mostrar el archivo de manifiesto "appsscript.json"* y reemplace su contenido por el de `apps-script/appsscript.json`.
 
 ### 2. ID de cliente de Google (login)
@@ -169,6 +173,8 @@ Respuesta: `{ "ok": true, "data": … }` o `{ "ok": false, "error": "mensaje", "
 | `cierres.reabrir` | 5 | Solo admin general: `{bar_id, motivo}`. Anula el cierre y revierte lo devuelto (si todavía está en el depósito) |
 | `cierres.get` | 5 | Cierre vigente con detalle + versiones anteriores anuladas |
 | `reportes.ventas` | 5 | `{evento_id?, desde?, hasta?}` → totales, `porEvento`, `porBar`, `porProducto` (solo cierres vigentes) |
+| `precios.get` | 6 | Solo admin general: `{evento_id, bar_id?}` → por producto, el precio heredado y el propio de ese nivel |
+| `precios.save` | 6 | `{evento_id, bar_id?, items:[{producto_id, precio_unidad, unidades_por_venta, precio_trago, precio_botella}]}`. Vacío = hereda |
 
 ## Cómo probar la Etapa 2
 
@@ -248,3 +254,27 @@ Todo esto lo hace el **admin general** desde *Administración → Eventos y bare
 **Para el módulo de reportes futuro:**
 - `Cierres` y `CierreDetalle` guardan, por bar y producto, lo entregado (inicial y reposición), lo devuelto (cerradas y fracciones), lo vendido, los tragos, el precio aplicado y el monto. Solo cuentan los cierres `VIGENTE`.
 - `Movimientos` tiene cada operación con evento, bar, referencia (solicitud, cierre…), usuario y fecha.
+
+## Cómo probar la Etapa 6
+
+> **Actualización:**
+> 1. Ejecute `python generar-codigo-gs.py` y pegue `para-pegar/Codigo.gs` completo en `Código.gs`.
+> 2. Cambie la zona horaria del manifiesto `appsscript.json` a `"America/Panama"`.
+> 3. Ejecute **`setup()`**: agrega las columnas nuevas y la hoja `PreciosEvento` sin borrar datos.
+> 4. Publique una **nueva versión** de la implementación.
+
+- **Zona horaria:** ahora es la de **Panamá** (antes estaba la de Puerto Rico, una hora adelantada).
+- **Productos:**
+  - *Unidades por caja* (empaque), *costo por caja* e *impuesto %*. La app calcula el costo unitario con impuesto y el margen.
+  - Por unidad: *"Se vende de a"* para paquetes (3 sodas por $10, 6 cervezas por $20).
+  - Por botella: *precio de la botella completa* (servicio de botella), además del precio por trago.
+  - Nuevo tipo **"Sin inventario"** (cóctel preparado u otros): no entra al depósito ni a los pedidos.
+- **Costos:** los ve **solo el admin general**: en productos, en el valor del depósito al costo, en el cierre y en el reporte (costo y utilidad).
+- **Depósito:** muestra cajas (*"5 cj + 3"*) y el valor al costo. Las entradas se cargan en **cajas + unidades sueltas**; el *costo por caja* es opcional y, si se pone, actualiza el costo del producto y queda guardado en el movimiento.
+- **Precios por evento** (*Eventos → evento → Precios*):
+  - Precios para todo el evento o **solo para un bar** (por ejemplo, afuera más barato).
+  - Un campo vacío hereda (en gris): bar → evento → precio base.
+  - El cierre usa estos precios y guarda el precio aplicado.
+- **Paquetes en el cierre:** paquetes vendidos = ⌊vendido ÷ tamaño⌋ (**hacia abajo**). Las unidades que no completan un paquete se informan como *"sueltas sin cobrar"*.
+- **Zonas:** al editar un bar se le puede poner zona (Arriba, Lounge, Afuera…). El reporte tiene la pestaña **Por zona**.
+- **Asignar y pedir en cajas:** en *Asignar inventario* hay campos de cajas + unidades. La cajera tiene un botón **+24** (una caja) en *Pedir*.

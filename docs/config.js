@@ -16,7 +16,7 @@ window.APP_CONFIG = {
   POLL_MS: 12000,
 
   // Formato regional
-  LOCALE: 'es-PR',
+  LOCALE: 'es-US', // formato $1,234.50 (es-PA muestra 'USD 1,234.50')
   MONEDA: 'USD',
 
   NOMBRE_APP: 'Inventario Bar'

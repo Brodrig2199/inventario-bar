@@ -27,26 +27,37 @@ function actionDepositoStock_(ctx) {
     (abiertas[b.producto_id] = abiertas[b.producto_id] || []).push({ id: b.id, fraccion: Number(b.fraccion), fecha: b.fecha });
   });
 
-  const productos = Db.all('Productos').map(function (p) {
+  const productos = Db.all('Productos').filter(function (p) { return p.tipo !== 'SERVICIO'; }).map(function (p) {
     const f = filas[p.id];
     const ab = (abiertas[p.id] || []).sort(function (a, b) { return a.fraccion - b.fraccion; });
     const cantidad = f ? Number(f.cantidad || 0) : 0;
     const abEquiv = round4_(ab.reduce(function (s, b) { return s + b.fraccion; }, 0));
-    return {
+    const o = {
       id: p.id, nombre: p.nombre, categoria: p.categoria, tipo: p.tipo, unidad: p.unidad,
       presentacion: p.presentacion, tragos_por_botella: p.tragos_por_botella, activo: isTrue_(p.activo),
+      unidades_por_caja: Number(p.unidades_por_caja) || 1,
       cantidad: cantidad, abiertas: ab, abiertas_equiv: abEquiv, total: round4_(cantidad + abEquiv),
       actualizado_en: f ? f.actualizado_en : ''
     };
+    if (ctx.esAdmin) {
+      o.costo_caja = p.costo_caja;
+      o.impuesto_pct = p.impuesto_pct;
+      o.costo_unitario = costoUnitario_(p);
+      o.valor_costo = o.costo_unitario === null ? null : round2_(o.total * o.costo_unitario);
+    }
+    return o;
   }).filter(function (p) { return p.activo || p.total !== 0; })
     .sort(function (a, b) { return String(a.tipo).localeCompare(b.tipo) || String(a.nombre).localeCompare(String(b.nombre), 'es'); });
 
-  return { productos: productos, serverTime: nowStr_() };
+  const valor = productos.reduce(function (t, p) { return t + (p.valor_costo || 0); }, 0);
+  return { productos: productos, serverTime: nowStr_(), valor_costo: ctx.esAdmin ? round2_(valor) : undefined };
 }
 
 /**
  * Entrada al depósito.
- * data: { tipo: 'ENTRADA' (compra) | 'INICIAL', nota, items: [{ producto_id, cantidad }] }
+ * data: { tipo: 'ENTRADA' (compra) | 'INICIAL', nota,
+ *         items: [{ producto_id, cantidad (unidades) | cajas + unidades, costo_caja? }] }
+ * Si viene costo_caja, actualiza el costo del producto y queda guardado en el movimiento.
  */
 function actionDepositoEntrada_(ctx, d) {
   requireAdmin_(ctx);
@@ -57,21 +68,41 @@ function actionDepositoEntrada_(ctx, d) {
 
   return withLock_(function () {
     const vistos = {};
+    const cambiosCosto = [];
     const movs = items.map(function (it) {
       const p = Db.byId('Productos', it.producto_id);
       if (!p) throw new AppError('Producto no encontrado.', 'VALIDATION');
       if (!isTrue_(p.activo)) throw new AppError(p.nombre + ' está desactivado.', 'VALIDATION');
       if (vistos[p.id]) throw new AppError(p.nombre + ' aparece dos veces. Sume las cantidades en una sola línea.', 'VALIDATION');
       vistos[p.id] = true;
-      const cant = num_(it.cantidad, 'Cantidad de ' + p.nombre, { gt: 0, int: true });
+      if (p.tipo === 'SERVICIO') throw new AppError(p.nombre + ' no lleva inventario.', 'VALIDATION');
+      const upc = Number(p.unidades_por_caja) || 1;
+      const cant = (it.cajas !== undefined && it.cajas !== '') || (it.unidades !== undefined && it.unidades !== '')
+        ? num_(it.cajas === undefined || it.cajas === '' ? 0 : it.cajas, 'Cajas de ' + p.nombre, { min: 0, int: true }) * upc
+          + num_(it.unidades === undefined || it.unidades === '' ? 0 : it.unidades, 'Unidades de ' + p.nombre, { min: 0, int: true })
+        : num_(it.cantidad, 'Cantidad de ' + p.nombre, { int: true });
+      if (!(cant > 0)) throw new AppError('Indique cuántas cajas o unidades de ' + p.nombre + ' entran.', 'VALIDATION');
+      let costoUnit = '';
+      if (it.costo_caja !== undefined && it.costo_caja !== '' && it.costo_caja !== null) {
+        const cc = num_(it.costo_caja, 'Costo por caja de ' + p.nombre, { min: 0 });
+        cambiosCosto.push({ p: p, costo_caja: cc });
+        costoUnit = costoUnitario_({ costo_caja: cc, impuesto_pct: p.impuesto_pct, unidades_por_caja: upc });
+      } else if (costoUnitario_(p) !== null) {
+        costoUnit = costoUnitario_(p);
+      }
       return {
         tipo: tipo, producto_id: p.id, cerradas: cant, origen: tipo === 'INICIAL' ? 'INVENTARIO_INICIAL' : 'COMPRA',
-        destino: 'DEPOSITO', ref_tipo: 'ENTRADA', motivo: nota
+        destino: 'DEPOSITO', ref_tipo: 'ENTRADA', motivo: nota, costo_unitario: costoUnit
       };
     });
     const ref = nextId_('ENT');
     movs.forEach(function (m) { m.ref_id = ref; });
     const rows = registrarMovimientos_(ctx, movs);
+    cambiosCosto.forEach(function (c) {
+      if (Number(c.p.costo_caja) !== c.costo_caja) {
+        Db.update('Productos', c.p, { costo_caja: c.costo_caja, actualizado_por: ctx.email, actualizado_en: nowStr_() });
+      }
+    });
     return { ref: ref, movimientos: rows.length };
   });
 }

@@ -38,6 +38,7 @@ export function vistaReportes(state, eventoInicial) {
       <div class="tabs" role="tablist">
         <button role="tab" data-tab="evento" class="on">Por evento</button>
         <button role="tab" data-tab="bar">Por bar</button>
+        <button role="tab" data-tab="zona">Por zona</button>
         <button role="tab" data-tab="producto">Por producto</button>
       </div>
       <div class="tabla-wrap" id="tabla"><div class="tabla-vacia">Cargando…</div></div>
@@ -67,7 +68,9 @@ export function vistaReportes(state, eventoInicial) {
       <div class="stat"><strong>${fmtMoney(t.total_venta)}</strong><small>Venta total</small></div>
       <div class="stat"><strong>${fmtMoney(t.dinero_reportado)}</strong><small>Dinero reportado</small></div>
       <div class="stat"><strong>${difHtml(t.diferencia)}</strong><small>Diferencia (bares con dinero reportado)</small></div>
-      <div class="stat"><strong>${t.bares_cerrados}</strong><small>Bares cerrados${t.bares_abiertos ? ` · <span class="neg">${t.bares_abiertos} abiertos</span>` : ''}</small></div>`;
+      <div class="stat"><strong>${t.bares_cerrados}</strong><small>Bares cerrados${t.bares_abiertos ? ` · <span class="neg">${t.bares_abiertos} abiertos</span>` : ''}</small></div>
+      ${t.costo !== undefined ? `<div class="stat"><strong>${fmtMoney(t.costo)}</strong><small>Costo de lo vendido</small></div>
+        <div class="stat"><strong class="${t.utilidad < 0 ? 'neg' : 'pos'}">${fmtMoney(t.utilidad)}</strong><small>Utilidad bruta</small></div>` : ''}`;
     document.querySelectorAll('[data-tab]').forEach(b => b.classList.toggle('on', b.dataset.tab === v.tab));
     let html = '';
     if (v.tab === 'evento') {
@@ -89,15 +92,25 @@ export function vistaReportes(state, eventoInicial) {
           <td class="num" data-label="Dinero">${b.dinero_reportado === null ? '—' : fmtMoney(b.dinero_reportado)}</td>
           <td class="num" data-label="Diferencia">${difHtml(b.diferencia)}</td>
           <td class="acc"><a class="btn btn-sm" href="#/cierre/${esc(b.bar_id)}">Ver cierre</a></td></tr>`).join('')}</tbody></table>` : '';
+    } else if (v.tab === 'zona') {
+      html = d.porZona.length ? `
+        <table class="tabla"><thead><tr><th>Zona</th><th class="num">Bares cerrados</th><th class="num">Venta</th></tr></thead>
+        <tbody>${d.porZona.map(z => `<tr>
+          <td class="td-main"><strong>${esc(z.zona)}</strong></td>
+          <td class="num" data-label="Bares cerrados">${z.bares_cerrados}</td>
+          <td class="num" data-label="Venta"><strong>${fmtMoney(z.total_venta)}</strong></td></tr>`).join('')}</tbody></table>` : '';
     } else {
+      const conCosto = d.porProducto.some(p => p.costo !== undefined);
       html = d.porProducto.length ? `
-        <table class="tabla"><thead><tr><th>Producto</th><th class="num">Entregado</th><th class="num">Devuelto</th><th class="num">Vendido</th><th class="num">Venta</th></tr></thead>
+        <table class="tabla"><thead><tr><th>Producto</th><th class="num">Entregado</th><th class="num">Devuelto</th><th class="num">Vendido</th><th class="num">Venta</th>${conCosto ? '<th class="num">Costo</th><th class="num">Utilidad</th>' : ''}</tr></thead>
         <tbody>${d.porProducto.map(p => `<tr>
           <td class="td-main"><strong>${esc(p.nombre)}</strong><small>${p.tipo === 'BOTELLA' ? 'botellas' : esc(p.unidad || '')}</small></td>
           <td class="num" data-label="Entregado">${fmtNum(p.entregado)}</td>
           <td class="num" data-label="Devuelto">${fmtNum(p.devuelto)}</td>
           <td class="num" data-label="Vendido">${p.tipo === 'BOTELLA' ? `<strong>${fmtNum(p.tragos)} tragos</strong> <small>${fmtNum(p.vendido)} botellas</small>` : `<strong>${fmtNum(p.vendido)}</strong>`}</td>
-          <td class="num" data-label="Venta"><strong>${fmtMoney(p.monto)}</strong></td></tr>`).join('')}</tbody></table>` : '';
+          <td class="num" data-label="Venta"><strong>${fmtMoney(p.monto)}</strong></td>
+          ${conCosto ? `<td class="num" data-label="Costo">${fmtMoney(p.costo)}${p.sin_costo ? '<small>incompleto</small>' : ''}</td>
+            <td class="num ${p.utilidad < 0 ? 'neg' : 'pos'}" data-label="Utilidad">${fmtMoney(p.utilidad)}</td>` : ''}</tr>`).join('')}</tbody></table>` : '';
     }
     $('#tabla').innerHTML = html || '<div class="tabla-vacia">No hay cierres con estos filtros.</div>';
   }
@@ -111,8 +124,10 @@ export function vistaReportes(state, eventoInicial) {
       : v.tab === 'bar'
         ? [['Evento', 'Bar', 'Versión', 'Cerró', 'Fecha cierre', 'Venta', 'Dinero reportado', 'Diferencia'],
           ...d.porBar.map(b => [b.evento, b.bar, b.version, b.cerrado_nombre, b.cerrado_en, b.total_venta, b.dinero_reportado, b.diferencia])]
-        : [['Producto', 'Control', 'Entregado', 'Devuelto', 'Vendido', 'Tragos', 'Venta'],
-          ...d.porProducto.map(p => [p.nombre, p.tipo, p.entregado, p.devuelto, p.vendido, p.tipo === 'BOTELLA' ? p.tragos : '', p.monto])];
+        : v.tab === 'zona'
+          ? [['Zona', 'Bares cerrados', 'Venta'], ...d.porZona.map(z => [z.zona, z.bares_cerrados, z.total_venta])]
+          : [['Producto', 'Control', 'Entregado', 'Devuelto', 'Vendido', 'Tragos', 'Venta', 'Costo', 'Utilidad'],
+            ...d.porProducto.map(p => [p.nombre, p.tipo, p.entregado, p.devuelto, p.vendido, p.tipo === 'BOTELLA' ? p.tragos : '', p.monto, p.costo ?? '', p.utilidad ?? ''])];
     descargarCSV(`ventas_por_${v.tab}.csv`, filas);
   }
 

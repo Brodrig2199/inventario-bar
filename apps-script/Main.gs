@@ -48,7 +48,10 @@ function routes_() {
   'cierres.confirmar': actionCierresConfirmar_,
   'cierres.reabrir': actionCierresReabrir_,
   'cierres.get': actionCierresGet_,
-  'reportes.ventas': actionReportesVentas_
+  'reportes.ventas': actionReportesVentas_,
+  // Etapa 6
+  'precios.get': actionPreciosGet_,
+  'precios.save': actionPreciosSave_
   };
 }
 

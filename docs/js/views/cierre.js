@@ -8,12 +8,16 @@ const r4 = n => Math.round(n * 10000) / 10000;
 const r2 = n => Math.round(n * 100) / 100;
 const FR = [[0, 'Vacía'], [0.25, '¼'], [0.5, '½'], [0.75, '¾']];
 
-/** Misma fórmula que el servidor (Cierres.gs). */
-function calcularLinea(p, prod, c) {
+/** Misma fórmula que el servidor (Cierres.gs). pr = precios del bar (evento/bar/base ya resueltos). */
+function calcularLinea(p, prod, pr, c) {
+  pr = pr || {};
   if (p.tipo === 'UNIDAD') {
     const dev = Math.max(0, Math.floor(Number(c.cerradas) || 0));
     const vendido = p.total - dev;
-    return { dev, vendido, tragos: null, monto: r2(vendido * (Number(prod?.precio_unidad) || 0)), error: dev > p.total ? `Máximo ${p.total}` : '' };
+    const upv = Number(pr.unidades_por_venta) || 1;
+    const paquetes = Math.floor(vendido / upv + EPS);
+    return { dev, vendido, tragos: null, upv, paquetes, sueltas: vendido - paquetes * upv,
+      monto: r2(paquetes * (Number(pr.precio_unidad) || 0)), error: dev > p.total ? `Máximo ${p.total}` : '' };
   }
   const cerr = Math.max(0, Math.floor(Number(c.cerradas) || 0));
   const fr = (c.fracciones || []).map(Number);
@@ -25,14 +29,15 @@ function calcularLinea(p, prod, c) {
   else if (fr.some(f => !(f >= 0 && f < 1))) error = 'Cada abierta debe ser de 0 a menos de 1';
   else if (fr.length > p.cerradas - cerr + p.abiertas.length) error = 'Demasiadas botellas abiertas';
   else if (dev > p.total + EPS) error = 'Lo devuelto supera lo entregado';
-  return { dev, vendido, tragos, monto: r2(tragos * (Number(prod?.precio_trago) || 0)), error };
+  return { dev, vendido, tragos, monto: r2(tragos * (Number(pr.precio_trago) || 0)), error };
 }
 
 /** Tabla del cierre (vista previa del servidor o cierre guardado). */
 export function tablaCierre(lineas) {
+  const conCosto = lineas.some(l => l.costo_total !== undefined);
   return `
     <table class="tabla tabla-cierre">
-      <thead><tr><th>Producto</th><th class="num">Entregado</th><th class="num">Devuelto</th><th class="num">Vendido</th><th class="num">Precio</th><th class="num">Venta</th></tr></thead>
+      <thead><tr><th>Producto</th><th class="num">Entregado</th><th class="num">Devuelto</th><th class="num">Vendido</th><th class="num">Precio</th><th class="num">Venta</th>${conCosto ? '<th class="num">Costo</th>' : ''}</tr></thead>
       <tbody>${lineas.map(l => {
         const esB = l.tipo === 'BOTELLA';
         const fr = (l.dev_fracciones || []);
@@ -40,9 +45,12 @@ export function tablaCierre(lineas) {
           <td class="td-main"><strong>${esc(l.nombre)}</strong><small>${esB ? `${esc(l.presentacion || '')} · ${fmtNum(l.tragos_por_botella)} tragos/botella` : esc(l.unidad || '')}</small></td>
           <td class="num" data-label="Entregado">${fmtNum(l.entregado_total)}${Number(l.entregado_reposicion) ? ` <small>${fmtNum(l.entregado_inicial)} + ${fmtNum(l.entregado_reposicion)} repos.</small>` : ''}</td>
           <td class="num" data-label="Devuelto">${fmtNum(l.dev_total)}${esB && fr.length ? ` <small>${fmtNum(l.dev_cerradas)} cerr. + ${fr.map(f => f ? fmtFrac(f) : 'vacía').join(', ')}</small>` : ''}</td>
-          <td class="num" data-label="Vendido">${esB ? `<strong>${fmtNum(l.tragos_vendidos)} tragos</strong> <small>${fmtNum(l.vendido)} botellas</small>` : `<strong>${fmtNum(l.vendido)}</strong>`}</td>
-          <td class="num" data-label="Precio">${fmtMoney(l.precio_aplicado)}<small>${esB ? 'por trago' : 'por unidad'}</small></td>
+          <td class="num" data-label="Vendido">${esB ? `<strong>${fmtNum(l.tragos_vendidos)} tragos</strong> <small>${fmtNum(l.vendido)} botellas</small>`
+            : Number(l.unidades_por_venta) > 1 ? `<strong>${fmtNum(l.paquetes_vendidos)} paq.</strong> <small>${fmtNum(l.vendido)} unid.${Number(l.unidades_sueltas) ? ` · ${fmtNum(l.unidades_sueltas)} sueltas sin cobrar` : ''}</small>`
+            : `<strong>${fmtNum(l.vendido)}</strong>`}</td>
+          <td class="num" data-label="Precio">${fmtMoney(l.precio_aplicado)}<small>${esB ? 'por trago' : Number(l.unidades_por_venta) > 1 ? `por ${l.unidades_por_venta}` : 'por unidad'}</small></td>
           <td class="num" data-label="Venta"><strong>${fmtMoney(l.monto)}</strong></td>
+          ${conCosto ? `<td class="num" data-label="Costo">${l.costo_total === '' || l.costo_total === null ? '<span class="muted">—</span>' : fmtMoney(l.costo_total)}</td>` : ''}
         </tr>`;
       }).join('')}</tbody>
     </table>`;
@@ -166,14 +174,17 @@ export function vistaCierre(state, barId) {
     let total = 0, errores = 0;
     v.entregado.forEach(p => {
       const el = $(`.cierre-linea[data-id="${CSS.escape(p.id)}"]`);
-      const r = calcularLinea(p, v.prods[p.id], v.conteo[p.id] || {});
+      // Precios del evento/bar; si el backend todavía no los envía (versión anterior), usa los del producto.
+      const r = calcularLinea(p, v.prods[p.id], v.data.precios?.[p.id] || v.prods[p.id], v.conteo[p.id] || {});
       const sinValor = (v.conteo[p.id]?.fracciones || []).some(f => Number.isNaN(f));
       const error = sinValor ? 'Indique cuánto le queda a cada botella abierta' : r.error;
       if (error) errores++;
       total += error ? 0 : r.monto;
       $('[data-err]', el).textContent = error;
       el.classList.toggle('con-error', !!error);
-      $('[data-res]', el).innerHTML = error ? '' : `Vendido: <strong>${p.tipo === 'BOTELLA' ? `${fmtNum(r.tragos)} tragos` : fmtNum(r.vendido)}</strong><br><strong>${fmtMoney(r.monto)}</strong>`;
+      const vend = p.tipo === 'BOTELLA' ? `${fmtNum(r.tragos)} tragos`
+        : r.upv > 1 ? `${fmtNum(r.paquetes)} × ${r.upv}${r.sueltas ? ` (+${fmtNum(r.sueltas)} sueltas)` : ''}` : fmtNum(r.vendido);
+      $('[data-res]', el).innerHTML = error ? '' : `Vendido: <strong>${vend}</strong><br><strong>${fmtMoney(r.monto)}</strong>`;
     });
     total = r2(total);
     const din = v.dinero === '' ? null : Number(v.dinero);

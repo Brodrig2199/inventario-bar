@@ -2,6 +2,22 @@
 import { call } from '../api.js';
 import { $, esc, render, toast, fmtMoney, fmtNum, modal, isModalOpen, confirmar } from '../ui.js';
 
+const TAG = {
+  UNIDAD: '<span class="tipo-tag">Unidad</span>',
+  BOTELLA: '<span class="tipo-tag botella">Botella</span>',
+  SERVICIO: '<span class="tipo-tag servicio">Sin inventario</span>'
+};
+const caja = p => (p.tipo !== 'SERVICIO' && p.unidades_por_caja > 1 ? ` · caja de ${p.unidades_por_caja}` : '');
+const detalle = p => p.tipo === 'BOTELLA'
+  ? `${esc(p.presentacion)} · ${fmtNum(p.onzas)} oz · ${fmtNum(p.oz_por_trago)} oz/trago · <strong>${fmtNum(p.tragos_por_botella)} tragos</strong>${caja(p)}`
+  : `${esc(p.unidad)}${caja(p)}`;
+const precioTxt = p => {
+  if (p.tipo === 'BOTELLA') {
+    return `${fmtMoney(p.precio_trago)} <small>por trago</small>${p.precio_botella !== '' && p.precio_botella !== undefined ? `<small>${fmtMoney(p.precio_botella)} botella</small>` : ''}`;
+  }
+  const upv = Number(p.unidades_por_venta) || 1;
+  return upv > 1 ? `${fmtMoney(p.precio_unidad)} <small>por ${upv} ${esc(p.unidad)}s</small>` : `${fmtMoney(p.precio_unidad)} <small>por ${esc(p.unidad)}</small>`;
+};
 const tragosCalc = (oz, ozTrago) => (oz > 0 && ozTrago > 0 ? Math.floor(Math.round((oz / ozTrago) * 10000) / 10000) : '');
 
 export function vistaProductos() {
@@ -21,6 +37,7 @@ export function vistaProductos() {
           <option value="">Todos los tipos</option>
           <option value="UNIDAD">Por unidad</option>
           <option value="BOTELLA">Por botella</option>
+          <option value="SERVICIO">Sin inventario</option>
         </select>
         <label class="switch"><input type="checkbox" id="inactivos"><span>Ver desactivados</span></label>
       </div>
@@ -48,16 +65,15 @@ export function vistaProductos() {
     }
     $('#lista').innerHTML = `
       <table class="tabla">
-        <thead><tr><th>Producto</th><th>Control</th><th>Detalle</th><th class="num">Precio</th><th></th></tr></thead>
+        <thead><tr><th>Producto</th><th>Control</th><th>Detalle</th><th class="num">Precio de venta</th><th class="num">Costo unit.</th><th></th></tr></thead>
         <tbody>
           ${lista.map(p => `
             <tr class="${p.activo ? '' : 'inactivo'}">
               <td class="td-main"><strong>${esc(p.nombre)}</strong><small>${esc(p.categoria || '—')}${p.activo ? '' : ' · desactivado'}</small></td>
-              <td data-label="Control">${p.tipo === 'BOTELLA' ? '<span class="tipo-tag botella">Botella</span>' : '<span class="tipo-tag">Unidad</span>'}</td>
-              <td data-label="Detalle">${p.tipo === 'BOTELLA'
-                ? `${esc(p.presentacion)} · ${fmtNum(p.onzas)} oz · ${fmtNum(p.oz_por_trago)} oz/trago · <strong>${fmtNum(p.tragos_por_botella)} tragos</strong>`
-                : esc(p.unidad)}</td>
-              <td class="num" data-label="Precio">${p.tipo === 'BOTELLA' ? `${fmtMoney(p.precio_trago)} <small>por trago</small>` : `${fmtMoney(p.precio_unidad)} <small>por ${esc(p.unidad)}</small>`}</td>
+              <td data-label="Control">${TAG[p.tipo] || esc(p.tipo)}</td>
+              <td data-label="Detalle">${detalle(p)}</td>
+              <td class="num" data-label="Precio de venta">${precioTxt(p)}</td>
+              <td class="num" data-label="Costo unit.">${p.costo_unitario === null || p.costo_unitario === undefined ? '<span class="muted">—</span>' : fmtMoney(p.costo_unitario)}</td>
               <td class="acc">
                 <button class="btn btn-sm" data-edit="${esc(p.id)}">Editar</button>
                 <button class="btn btn-sm" data-toggle="${esc(p.id)}">${p.activo ? 'Desactivar' : 'Activar'}</button>
@@ -93,77 +109,116 @@ export function vistaProductos() {
 
 function formProducto(p, todos, alGuardar) {
   const esNuevo = !p;
-  p = p || { tipo: 'UNIDAD', activo: true };
+  p = p || { tipo: 'UNIDAD', activo: true, unidades_por_caja: 24, unidades_por_venta: 1 };
   const categorias = [...new Set(todos.map(x => x.categoria).filter(Boolean))].sort();
   const calc = tragosCalc(Number(p.onzas), Number(p.oz_por_trago));
   const manual = p.tipo === 'BOTELLA' && calc !== '' && Number(p.tragos_por_botella) !== calc;
+  const val = k => esc(p[k] ?? '');
 
   modal({
     titulo: esNuevo ? 'Nuevo producto' : `Editar: ${p.nombre}`,
+    ancho: 'ancho',
     html: `
-      <label class="field"><span>Nombre</span><input name="nombre" required maxlength="80" value="${esc(p.nombre || '')}" placeholder="Ej. Ron Bacardí"></label>
-      <label class="field"><span>Categoría</span><input name="categoria" list="cats" maxlength="40" value="${esc(p.categoria || '')}" placeholder="Ej. Licor, Cerveza, Sin alcohol">
-        <datalist id="cats">${categorias.map(c => `<option value="${esc(c)}">`).join('')}</datalist></label>
+      <div class="row2">
+        <label class="field"><span>Nombre</span><input name="nombre" required maxlength="80" value="${val('nombre')}" placeholder="Ej. Grey Goose Vodka"></label>
+        <label class="field"><span>Categoría</span><input name="categoria" list="cats" maxlength="40" value="${val('categoria')}" placeholder="Licor, Cerveza, Sin alcohol…">
+          <datalist id="cats">${categorias.map(c => `<option value="${esc(c)}">`).join('')}</datalist></label>
+      </div>
 
       <span class="field"><span>¿Cómo se controla?</span></span>
       <div class="seg">
         <label><input type="radio" name="tipo" value="UNIDAD" ${p.tipo === 'UNIDAD' ? 'checked' : ''}>Por unidad</label>
         <label><input type="radio" name="tipo" value="BOTELLA" ${p.tipo === 'BOTELLA' ? 'checked' : ''}>Por botella (tragos)</label>
+        <label><input type="radio" name="tipo" value="SERVICIO" ${p.tipo === 'SERVICIO' ? 'checked' : ''}>Sin inventario</label>
       </div>
+      <p class="hint" data-sec="SERVICIO">Para cócteles preparados u otros que se venden pero no se cuentan en el depósito. La cantidad vendida se anota en el cierre.</p>
 
-      <div data-sec="UNIDAD">
-        <div class="row2">
-          <label class="field"><span>Unidad</span><input name="unidad" maxlength="30" value="${esc(p.unidad && p.tipo === 'UNIDAD' ? p.unidad : '')}" placeholder="lata, botella, caja" required></label>
-          <label class="field"><span>Precio por unidad (USD)</span><input name="precio_unidad" type="number" min="0" step="0.01" inputmode="decimal" value="${esc(p.precio_unidad ?? '')}" required></label>
+      <div data-sec="UNIDAD SERVICIO">
+        <div class="row3">
+          <label class="field"><span>Unidad</span><input name="unidad" maxlength="30" value="${esc(p.tipo !== 'BOTELLA' ? (p.unidad || '') : '')}" placeholder="lata, mini, botella" required></label>
+          <label class="field" data-sec="UNIDAD"><span>Se vende de a</span><input name="unidades_por_venta" type="number" min="1" step="1" inputmode="numeric" value="${esc(p.unidades_por_venta || 1)}" required>
+            <small>1 = sueltas · 3 = paquete de 3</small></label>
+          <label class="field"><span id="lbl-precio">Precio de venta (USD)</span><input name="precio_unidad" type="number" min="0" step="0.01" inputmode="decimal" value="${val('precio_unidad')}" required></label>
         </div>
       </div>
 
       <div data-sec="BOTELLA">
-        <label class="field"><span>Presentación</span><input name="presentacion" maxlength="40" value="${esc(p.presentacion || '')}" placeholder="Ej. Medio galón, 750 ml, 1 litro" required></label>
+        <label class="field"><span>Presentación</span><input name="presentacion" maxlength="40" value="${val('presentacion')}" placeholder="Ej. 750 ml, 1 litro, medio galón" required></label>
         <div class="row3">
-          <label class="field"><span>Onzas por botella</span><input name="onzas" type="number" min="0.1" step="0.1" inputmode="decimal" value="${esc(p.onzas ?? '')}" required></label>
-          <label class="field"><span>Onzas por trago</span><input name="oz_por_trago" type="number" min="0.1" step="0.1" inputmode="decimal" value="${esc(p.oz_por_trago ?? '')}" required></label>
-          <label class="field"><span>Tragos por botella</span><input name="tragos_por_botella" type="number" min="1" step="1" inputmode="numeric" value="${esc(p.tragos_por_botella ?? '')}" required></label>
+          <label class="field"><span>Onzas por botella</span><input name="onzas" type="number" min="0.1" step="0.1" inputmode="decimal" value="${val('onzas')}" required></label>
+          <label class="field"><span>Onzas por trago</span><input name="oz_por_trago" type="number" min="0.1" step="0.1" inputmode="decimal" value="${val('oz_por_trago')}" required></label>
+          <label class="field"><span>Tragos por botella</span><input name="tragos_por_botella" type="number" min="1" step="1" inputmode="numeric" value="${val('tragos_por_botella')}" required></label>
         </div>
         <p class="hint" id="calc-hint"></p>
-        <label class="field"><span>Precio por trago (USD)</span><input name="precio_trago" type="number" min="0" step="0.01" inputmode="decimal" value="${esc(p.precio_trago ?? '')}" required></label>
+        <div class="row2">
+          <label class="field"><span>Precio por trago (USD)</span><input name="precio_trago" type="number" min="0" step="0.01" inputmode="decimal" value="${val('precio_trago')}" required></label>
+          <label class="field"><span>Precio botella completa (opcional)</span><input name="precio_botella" type="number" min="0" step="0.01" inputmode="decimal" value="${val('precio_botella')}" placeholder="Servicio de botella"></label>
+        </div>
         <p class="hint" id="botella-hint"></p>
-      </div>`,
+      </div>
+
+      <fieldset class="grupo">
+        <legend>Empaque y costo <small>(solo lo ve el administrador general)</small></legend>
+        <div class="row3">
+          <label class="field" data-sec="UNIDAD BOTELLA"><span>Unidades por caja</span><input name="unidades_por_caja" type="number" min="1" step="1" inputmode="numeric" value="${esc(p.unidades_por_caja || 1)}" required></label>
+          <label class="field"><span id="lbl-costo">Costo por caja (USD)</span><input name="costo_caja" type="number" min="0" step="0.01" inputmode="decimal" value="${val('costo_caja')}" placeholder="Opcional"></label>
+          <label class="field"><span>Impuesto (%)</span><input name="impuesto_pct" type="number" min="0" max="100" step="0.01" inputmode="decimal" value="${esc(p.impuesto_pct || 0)}" list="impuestos">
+            <datalist id="impuestos"><option value="0"><option value="7"><option value="10"></datalist></label>
+        </div>
+        <p class="hint" id="costo-hint"></p>
+      </fieldset>`,
     submit: esNuevo ? 'Crear producto' : 'Guardar cambios',
     onOpen(form) {
       let tragosEditado = manual;
       const f = n => form.elements[n];
+      const tipo = () => form.querySelector('[name=tipo]:checked').value;
       const aplicarTipo = () => {
-        const tipo = form.querySelector('[name=tipo]:checked').value;
-        form.querySelectorAll('[data-sec]').forEach(sec => {
-          const on = sec.dataset.sec === tipo;
-          sec.hidden = !on;
-          sec.querySelectorAll('input').forEach(i => { i.disabled = !on; });
+        const t = tipo();
+        // Mostrar/ocultar secciones; un campo queda activo solo si todas sus secciones contienen el tipo
+        form.querySelectorAll('[data-sec]').forEach(sec => { sec.hidden = !sec.dataset.sec.split(' ').includes(t); });
+        form.querySelectorAll('input:not([name=tipo])').forEach(i => {
+          let el = i.closest('[data-sec]');
+          let on = true;
+          while (el) { if (el.hidden) on = false; el = el.parentElement?.closest('[data-sec]'); }
+          i.disabled = !on;
         });
+        $('#lbl-costo', form).textContent = t === 'SERVICIO' ? 'Costo por unidad (USD)' : 'Costo por caja (USD)';
+        recalcular();
       };
       const recalcular = () => {
+        const t = tipo();
         const c = tragosCalc(Number(f('onzas').value), Number(f('oz_por_trago').value));
         if (!tragosEditado && c !== '') f('tragos_por_botella').value = c;
-        const t = Number(f('tragos_por_botella').value);
+        const tr = Number(f('tragos_por_botella').value);
         $('#calc-hint', form).innerHTML = c === ''
           ? 'Ingrese onzas y onzas por trago para calcular los tragos.'
           : `Calculado: <strong>${c} tragos</strong> (${fmtNum(f('onzas').value)} ÷ ${fmtNum(f('oz_por_trago').value)}, hacia abajo).
-             ${tragosEditado && t !== c ? `Usted lo cambió a <strong>${fmtNum(t)}</strong>. <button type="button" class="btn-link" id="usar-calc">Usar ${c}</button>` : 'Puede editarlo si en la práctica rinde otra cantidad.'}`;
+             ${tragosEditado && tr !== c ? `Usted lo cambió a <strong>${fmtNum(tr)}</strong>. <button type="button" class="btn-link" id="usar-calc">Usar ${c}</button>` : 'Puede editarlo si en la práctica rinde otra cantidad.'}`;
         const precio = Number(f('precio_trago').value);
-        $('#botella-hint', form).innerHTML = t && precio >= 0 && f('precio_trago').value !== ''
-          ? `Una botella completa = ${fmtNum(t)} tragos × ${fmtMoney(precio)} = <strong>${fmtMoney(t * precio)}</strong>`
-          : '';
+        $('#botella-hint', form).innerHTML = tr && f('precio_trago').value !== ''
+          ? `Vendida por tragos, una botella rinde ${fmtNum(tr)} × ${fmtMoney(precio)} = <strong>${fmtMoney(tr * precio)}</strong>` : '';
+        // Costo unitario y margen
+        const upc = t === 'SERVICIO' ? 1 : Math.max(1, Number(f('unidades_por_caja').value) || 1);
+        const cc = f('costo_caja').value;
+        const cu = cc === '' ? null : Number(cc) * (1 + (Number(f('impuesto_pct').value) || 0) / 100) / upc;
+        let txt = cu === null ? 'Sin costo cargado: no se calculará la utilidad de este producto.' : `Costo unitario con impuesto: <strong>${fmtMoney(cu)}</strong>`;
+        const upv = t === 'UNIDAD' ? Math.max(1, Number(f('unidades_por_venta').value) || 1) : 1;
+        if (cu !== null) {
+          if (t === 'BOTELLA' && tr && f('precio_trago').value !== '') txt += ` · por trago ${fmtMoney(cu / tr)} · margen por botella en tragos ${fmtMoney(tr * precio - cu)}`;
+          if (t !== 'BOTELLA' && f('precio_unidad').value !== '') txt += ` · margen por venta ${fmtMoney(Number(f('precio_unidad').value) - cu * upv)}`;
+        }
+        $('#costo-hint', form).innerHTML = txt;
+        $('#lbl-precio', form).textContent = t === 'UNIDAD' && upv > 1 ? `Precio del paquete de ${upv} (USD)` : 'Precio de venta (USD)';
       };
       form.addEventListener('change', e => { if (e.target.name === 'tipo') aplicarTipo(); });
       form.addEventListener('input', e => {
         if (e.target.name === 'tragos_por_botella') tragosEditado = true;
-        if (['onzas', 'oz_por_trago', 'tragos_por_botella', 'precio_trago'].includes(e.target.name)) recalcular();
+        recalcular();
       });
       form.addEventListener('click', e => {
         if (e.target.id === 'usar-calc') { tragosEditado = false; recalcular(); }
       });
       aplicarTipo();
-      recalcular();
     },
     async onSubmit(datos) {
       const r = await call('productos.save', { ...datos, id: p.id });

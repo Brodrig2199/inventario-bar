@@ -259,3 +259,14 @@ export const borrador = {
   set(k, v) { try { localStorage.setItem('inv_borrador_' + k, JSON.stringify(v)); } catch { /* sin almacenamiento */ } },
   del(k) { try { localStorage.removeItem('inv_borrador_' + k); } catch { /* sin almacenamiento */ } }
 };
+
+/* ---------- Cajas ---------- */
+/** 53 unidades, caja de 24 → "2 cj + 5" ; si la caja es de 1 o no alcanza una caja, devuelve ''. */
+export function fmtCajas(n, upc) {
+  upc = Number(upc) || 1;
+  n = Number(n) || 0;
+  if (upc <= 1 || n < upc) return '';
+  const cj = Math.floor(n / upc);
+  const r = Math.round((n - cj * upc) * 100) / 100;
+  return `${cj} cj${r ? ` + ${fmtNum(r)}` : ''}`;
+}

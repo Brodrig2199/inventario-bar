@@ -162,7 +162,7 @@ function actionEventosEstado_(ctx, d) {
 
 /* ---------------- Bares ---------------- */
 
-/** data: { id?, evento_id, nombre } */
+/** data: { id?, evento_id, nombre, zona? } (zona: agrupa bares en los reportes, ej. "Arriba", "Lounge") */
 function actionBaresSave_(ctx, d) {
   requireAdmin_(ctx);
   return withLock_(function () {
@@ -178,12 +178,13 @@ function actionBaresSave_(ctx, d) {
     if (hermanos.some(function (b) { return b.nombre.toLowerCase() === nombre.toLowerCase() && (!bar || b.id !== bar.id); })) {
       throw new AppError('Ya hay un bar llamado "' + nombre + '" en este evento.', 'VALIDATION');
     }
+    const zona = String(d.zona || '').trim().slice(0, 40);
     if (bar) {
-      Db.update('Bares', bar, { nombre: nombre });
-      bitacora_(ctx, 'BAR_EDITADO', 'Bares', bar.id, { nombre: nombre });
+      Db.update('Bares', bar, { nombre: nombre, zona: zona });
+      bitacora_(ctx, 'BAR_EDITADO', 'Bares', bar.id, { nombre: nombre, zona: zona });
     } else {
       const orden = hermanos.reduce(function (m, b) { return Math.max(m, Number(b.orden || 0)); }, 0) + 1;
-      bar = Db.insert('Bares', { id: nextId_('BAR'), evento_id: ev.id, nombre: nombre, orden: orden, estado: 'ABIERTO', cierre_vigente_id: '' });
+      bar = Db.insert('Bares', { id: nextId_('BAR'), evento_id: ev.id, nombre: nombre, orden: orden, estado: 'ABIERTO', cierre_vigente_id: '', zona: zona });
       bitacora_(ctx, 'BAR_CREADO', 'Bares', bar.id, { evento: ev.id, nombre: nombre });
     }
     cambioPermisos_(ev.id);

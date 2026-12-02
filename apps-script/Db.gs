@@ -6,20 +6,23 @@ const SCHEMA = {
   Config: ['clave', 'valor'],
   Admins: ['email', 'nombre', 'activo', 'agregado_por', 'fecha'],
   Usuarios: ['email', 'nombre', 'foto', 'primer_acceso', 'ultimo_acceso'],
+  // tipo: UNIDAD (latas, minis…), BOTELLA (tragos), SERVICIO (cóctel u otro sin inventario)
   Productos: ['id', 'nombre', 'categoria', 'tipo', 'unidad', 'precio_unidad', 'presentacion', 'onzas',
-    'oz_por_trago', 'tragos_por_botella', 'precio_trago', 'activo', 'actualizado_por', 'actualizado_en'],
+    'oz_por_trago', 'tragos_por_botella', 'precio_trago', 'activo', 'actualizado_por', 'actualizado_en',
+    'unidades_por_caja', 'costo_caja', 'impuesto_pct', 'unidades_por_venta', 'precio_botella'],
   // Saldo derivado: solo lo escribe el backend junto con un movimiento.
   Deposito: ['producto_id', 'producto_nombre', 'cantidad', 'abiertas_n', 'abiertas_equiv', 'actualizado_en'],
   // estado: DISPONIBLE (en depósito) | ASIGNADA (en un bar) | CONSUMIDA (contada en un cierre) | BAJA | REVERTIDA (cierre anulado)
   BotellasAbiertas: ['id', 'producto_id', 'fraccion', 'ubicacion', 'estado', 'origen_cierre_id', 'fecha', 'actualizado_en',
     'cierre_consumo_id'],
   Eventos: ['id', 'nombre', 'tipo_actividad', 'fecha', 'lugar', 'estado', 'creado_por', 'creado_en'],
-  Bares: ['id', 'evento_id', 'nombre', 'orden', 'estado', 'cierre_vigente_id'],
+  Bares: ['id', 'evento_id', 'nombre', 'orden', 'estado', 'cierre_vigente_id', 'zona'],
   Asignaciones: ['id', 'evento_id', 'bar_id', 'email', 'rol', 'activo', 'asignado_por', 'asignado_en',
     'retirado_por', 'retirado_en'],
   // cantidad/cerradas/fraccion = EFECTO SOBRE EL DEPÓSITO (+ entra, − sale).
   Movimientos: ['id', 'fecha', 'tipo', 'producto_id', 'cantidad', 'cerradas', 'fraccion', 'botella_abierta_id',
-    'origen', 'destino', 'evento_id', 'bar_id', 'ref_tipo', 'ref_id', 'motivo', 'usuario_email', 'usuario_nombre'],
+    'origen', 'destino', 'evento_id', 'bar_id', 'ref_tipo', 'ref_id', 'motivo', 'usuario_email', 'usuario_nombre',
+    'costo_unitario'],
   Solicitudes: ['id', 'evento_id', 'bar_id', 'estado', 'nota', 'solicitado_por', 'solicitado_nombre', 'solicitado_en',
     'atendido_por', 'atendido_nombre', 'atendido_en', 'motivo_rechazo', 'nota_despacho'],
   SolicitudDetalle: ['solicitud_id', 'producto_id', 'cant_pedida', 'cant_despachada'],
@@ -28,7 +31,11 @@ const SCHEMA = {
     'motivo_anulacion'],
   CierreDetalle: ['cierre_id', 'producto_id', 'tipo', 'entregado_inicial', 'entregado_reposicion', 'entregado_total',
     'dev_cerradas', 'dev_fracciones', 'dev_total', 'vendido', 'tragos_por_botella', 'tragos_vendidos',
-    'precio_aplicado', 'monto'],
+    'precio_aplicado', 'monto', 'unidades_por_venta', 'paquetes_vendidos', 'unidades_sueltas',
+    'costo_unitario', 'costo_total'],
+  // Precios de venta por evento (bar_id vacío) o excepción por bar. Campo vacío = usa el precio base del producto.
+  PreciosEvento: ['evento_id', 'bar_id', 'producto_id', 'precio_unidad', 'unidades_por_venta', 'precio_trago',
+    'precio_botella', 'actualizado_por', 'actualizado_en'],
   Bitacora: ['fecha', 'accion', 'entidad', 'entidad_id', 'detalle_json', 'usuario_email', 'usuario_nombre']
 };
 

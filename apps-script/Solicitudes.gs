@@ -39,7 +39,7 @@ function actionSolicitudesCrear_(ctx, d) {
     const lineas = [];
     items.forEach(function (it) {
       const p = Db.byId('Productos', it.producto_id);
-      if (!p || !isTrue_(p.activo)) throw new AppError('Producto no disponible.', 'VALIDATION');
+      if (!p || !isTrue_(p.activo) || p.tipo === 'SERVICIO') throw new AppError('Producto no disponible para pedir.', 'VALIDATION');
       const c = num_(it.cantidad, 'Cantidad de ' + p.nombre, { min: 0, int: true });
       if (c === 0) return;
       if (c > 999) throw new AppError('Cantidad demasiado alta para ' + p.nombre + '.', 'VALIDATION');
