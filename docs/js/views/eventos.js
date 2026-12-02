@@ -111,6 +111,7 @@ export function vistaEventoAdmin(state, eventoId) {
         <div class="toolbar" style="margin:0">
           ${fin() ? '' : `<a class="btn btn-primary" href="#/evento/${esc(ev.id)}">Panel de solicitudes</a>`}
           <a class="btn" href="#/precios/${esc(ev.id)}">Precios</a>
+          <a class="btn" href="#/informes?ev=${esc(ev.id)}">Informes</a>
           <button class="btn" id="editar">Editar</button>
           <select id="estado" aria-label="Estado del evento" style="width:auto">
             ${['PLANIFICADO', 'ACTIVO', 'FINALIZADO'].map(s => `<option value="${s}" ${s === ev.estado ? 'selected' : ''}>${s[0] + s.slice(1).toLowerCase()}</option>`).join('')}

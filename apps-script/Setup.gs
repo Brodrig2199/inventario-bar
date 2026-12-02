@@ -17,6 +17,7 @@ function onOpen() {
     .addSeparator()
     .addItem('Recalcular depósito (auditoría)', 'recalcularDeposito')
     .addItem('Aplicar cambios hechos a mano en Admins/Asignaciones', 'refrescarPermisos')
+    .addItem('Autorizar informes en Google Drive', 'autorizarInformes')
     .addToUi();
 }
 

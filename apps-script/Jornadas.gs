@@ -10,6 +10,12 @@
 
 const TURNOS = { DIA: 'Día', NOCHE: 'Noche', '': '' };
 
+/** Número del último movimiento registrado (MOV-0123 → 123). */
+function seqMov_() {
+  return Number(PropertiesService.getScriptProperties().getProperty('seq:MOV') || 0);
+}
+function numMov_(id) { return Number(String(id || '').replace(/^\D+-/, '')) || 0; }
+
 function nombreJornada_(fecha, turno) {
   const dias = ['Domingo', 'Lunes', 'Martes', 'Miércoles', 'Jueves', 'Viernes', 'Sábado'];
   const d = new Date(String(fecha) + 'T12:00:00');
@@ -33,6 +39,9 @@ function jornadaActualId_(ev) {
     const fresco = Db.byId('Eventos', ev.id);
     if (fresco.jornada_actual_id) { ev.jornada_actual_id = fresco.jornada_actual_id; return fresco.jornada_actual_id; }
     const j = crearJornada_(fresco, { nombre: 'Jornada 1', fecha: fresco.fecha, turno: '' }, null, 'ABIERTA');
+    // La jornada migrada empieza justo antes del primer movimiento del evento
+    const primeros = Db.all('Movimientos').filter(function (m) { return m.evento_id === fresco.id; }).map(function (m) { return numMov_(m.id); });
+    if (primeros.length) Db.update('Jornadas', j, { mov_desde: Math.min.apply(null, primeros) - 1 });
     ['Movimientos', 'Solicitudes', 'Cierres', 'CierreConsumos'].forEach(function (hoja) {
       Db.all(hoja).forEach(function (r) {
         if (r.evento_id === fresco.id && !r.jornada_id) Db.update(hoja, r, { jornada_id: j.id });
@@ -52,7 +61,8 @@ function crearJornada_(ev, datos, ctx, estado) {
   const nombre = String(datos.nombre || '').trim().slice(0, 60) || nombreJornada_(fecha, turno);
   return Db.insert('Jornadas', {
     id: nextId_('J'), evento_id: ev.id, nombre: nombre, fecha: fecha, turno: turno, orden: orden, estado: estado || 'ABIERTA',
-    abierta_por: ctx ? ctx.email : 'sistema', abierta_en: nowStr_(), cerrada_por: '', cerrada_en: ''
+    abierta_por: ctx ? ctx.email : 'sistema', abierta_en: nowStr_(), cerrada_por: '', cerrada_en: '',
+    mov_desde: seqMov_(), mov_hasta: ''
   });
 }
 
@@ -116,7 +126,7 @@ function actionJornadasAvanzar_(ctx, d) {
     if (pend) throw new AppError('Hay ' + pend + ' solicitud(es) pendiente(s). Despáchelas o rechácelas primero.', 'VALIDATION');
 
     const now = nowStr_();
-    Db.update('Jornadas', actual, { estado: 'CERRADA', cerrada_por: ctx.email, cerrada_en: now });
+    Db.update('Jornadas', actual, { estado: 'CERRADA', cerrada_por: ctx.email, cerrada_en: now, mov_hasta: seqMov_() });
     const nueva = crearJornada_(ev, { nombre: d.nombre, fecha: d.fecha || actual.fecha, turno: d.turno === undefined ? '' : d.turno }, ctx, 'ABIERTA');
     Db.update('Eventos', ev, { jornada_actual_id: nueva.id });
     bares.forEach(function (b) {

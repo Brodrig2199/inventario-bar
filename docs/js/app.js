@@ -16,6 +16,7 @@ import { vistaCierre } from './views/cierre.js';
 import { vistaReportes } from './views/reportes.js';
 import { vistaMovimientos } from './views/movimientos.js';
 import { vistaPrecios } from './views/precios.js';
+import { vistaInformes } from './views/informes.js';
 
 const CFG = window.APP_CONFIG;
 
@@ -49,6 +50,7 @@ const RUTAS = [
   { re: /^#\/precios\/([\w-]+)$/, ok: soloAdmin, fn: ([id]) => vistaPrecios(state, id) },
   { re: /^#\/deposito$/, ok: () => soloAdmin() || esAlgunAdminEvento(), fn: () => vistaDeposito(state) },
   { re: /^#\/movimientos$/, ok: soloAdmin, fn: () => vistaMovimientos(state) },
+  { re: /^#\/informes(?:\?ev=([\w-]+)(?:&j=([\w-]+))?)?$/, ok: soloAdmin, fn: ([ev, j]) => vistaInformes(state, ev, j) },
   { re: /^#\/reportes(?:\?ev=([\w-]+)(?:&j=([\w-]+))?)?$/, ok: () => soloAdmin() || esAlgunAdminEvento(), fn: ([ev, j]) => vistaReportes(state, ev, j) },
   { re: /^#\/cierre\/([\w-]+)$/, ok: ([id]) => adminDeBar(id), fn: ([id]) => vistaCierre(state, id) },
   { re: /^#\/evento\/([\w-]+)$/, ok: ([id]) => !!eventoDeAdmin(id), fn: ([id]) => vistaEvento(state, eventoDeAdmin(id)) },

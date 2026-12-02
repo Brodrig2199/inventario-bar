@@ -530,6 +530,7 @@ export function vistaCierre(state, barId) {
         <div class="toolbar no-print" style="margin:0">
           ${selectorJornada()}
           <button class="btn" id="imprimir">Imprimir</button>
+          ${g.puedeReabrir !== undefined && state.me.esAdmin ? `<a class="btn" href="#/informes?ev=${esc(g.evento.id)}${g.jornada ? '&j=' + esc(g.jornada.id) : ''}">Informe</a>` : ''}
           ${g.puedeReabrir && g.evento.estado !== 'FINALIZADO' ? '<button class="btn btn-danger" id="reabrir">Reabrir bar</button>' : ''}
         </div>
       </div>

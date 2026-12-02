@@ -17,7 +17,9 @@ const SCHEMA = {
     'cierre_consumo_id'],
   Eventos: ['id', 'nombre', 'tipo_actividad', 'fecha', 'lugar', 'estado', 'creado_por', 'creado_en', 'jornada_actual_id'],
   // Jornadas (día/noche) de cada evento. estado: ABIERTA (la actual) | CERRADA
-  Jornadas: ['id', 'evento_id', 'nombre', 'fecha', 'turno', 'orden', 'estado', 'abierta_por', 'abierta_en', 'cerrada_por', 'cerrada_en'],
+  // mov_desde / mov_hasta: número del último movimiento al abrir / al cerrar (para reconstruir el depósito por jornada)
+  Jornadas: ['id', 'evento_id', 'nombre', 'fecha', 'turno', 'orden', 'estado', 'abierta_por', 'abierta_en', 'cerrada_por', 'cerrada_en',
+    'mov_desde', 'mov_hasta'],
   Bares: ['id', 'evento_id', 'nombre', 'orden', 'estado', 'cierre_vigente_id', 'zona'],
   Asignaciones: ['id', 'evento_id', 'bar_id', 'email', 'rol', 'activo', 'asignado_por', 'asignado_en',
     'retirado_por', 'retirado_en'],
@@ -42,7 +44,9 @@ const SCHEMA = {
   // Precios de venta por evento (bar_id vacío) o excepción por bar. Campo vacío = usa el precio base del producto.
   PreciosEvento: ['evento_id', 'bar_id', 'producto_id', 'precio_unidad', 'unidades_por_venta', 'precio_trago',
     'precio_botella', 'actualizado_por', 'actualizado_en'],
-  Bitacora: ['fecha', 'accion', 'entidad', 'entidad_id', 'detalle_json', 'usuario_email', 'usuario_nombre']
+  Bitacora: ['fecha', 'accion', 'entidad', 'entidad_id', 'detalle_json', 'usuario_email', 'usuario_nombre'],
+  // Informes generados en Google Drive (Etapa 9)
+  Informes: ['id', 'evento_id', 'jornada_id', 'titulo', 'pestanas', 'archivo_id', 'url', 'creado_por', 'creado_nombre', 'creado_en']
 };
 
 /** Columnas que se guardan como texto plano (evita que Sheets convierta ids/fechas). */

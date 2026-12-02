@@ -481,3 +481,12 @@ fieldset.grupo legend small { font-weight: 400; color: var(--muted); }
 .jornadas-lista li.actual { font-weight: 700; }
 .selector-jornada { display: inline-flex; align-items: center; gap: .4rem; font-size: .9rem; color: var(--muted); }
 .selector-jornada select { width: auto; min-height: 38px; }
+
+
+/* ======================= Etapa 9 ======================= */
+.informes-opciones { display: grid; grid-template-columns: repeat(auto-fill, minmax(260px, 1fr)); gap: .5rem; }
+.informe-op { display: flex; gap: .6rem; align-items: flex-start; padding: .6rem .7rem; border: 1px solid var(--border); border-radius: 10px; cursor: pointer; }
+.informe-op:has(input:checked) { border-color: var(--primary); background: #fffbf5; }
+.informe-op input { margin-top: .15rem; }
+.informe-op small { display: block; color: var(--muted); font-size: .8rem; }
+.informe-ok { margin-top: 1rem; }

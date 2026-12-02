@@ -51,6 +51,7 @@ export function tarjetaJornadas(cont, { eventoId, puedeEditar, finalizado, alCam
             <span>${esc(j.nombre)} <small class="muted">${fmtFecha(j.fecha)}${j.turno_nombre ? ' · ' + esc(j.turno_nombre) : ''} · ${j.estado === 'CERRADA' ? 'cerrada' : 'en curso'}</small></span>
             <span>
               <a class="btn-link" href="#/reportes?ev=${esc(eventoId)}&j=${esc(j.id)}">Ventas</a>
+              ${puedeEditar ? `<a class="btn-link" href="#/informes?ev=${esc(eventoId)}&j=${esc(j.id)}">Informe</a>` : ''}
               ${puedeEditar ? `<button class="btn-link" data-renombrar-j="${esc(j.id)}">Renombrar</button>` : ''}
             </span>
           </li>`).join('')}</ol>

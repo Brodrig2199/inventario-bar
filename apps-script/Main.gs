@@ -55,7 +55,10 @@ function routes_() {
   // Etapa 8
   'jornadas.list': actionJornadasList_,
   'jornadas.save': actionJornadasSave_,
-  'jornadas.avanzar': actionJornadasAvanzar_
+  'jornadas.avanzar': actionJornadasAvanzar_,
+  // Etapa 9
+  'informes.generar': actionInformesGenerar_,
+  'informes.list': actionInformesList_
   };
 }
 

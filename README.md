@@ -23,7 +23,7 @@ apps-script/   código del backend (se copia al editor de Apps Script)
 | 6 | Catálogo y precios: cajas, costos, paquetes, sin inventario, precios por evento/bar, zonas | ✅ |
 | 7 | Cierre ampliado: merma, cortesías y cuentas, botella/trago, cierre de caja completo | ✅ |
 | 8 | Jornadas (día/noche) dentro del evento | ✅ |
-| 9 | Generador de informes (Google Sheets / Excel) | pendiente |
+| 9 | Generador de informes (Google Sheets / Excel) | ✅ |
 
 Decisiones: el admin general (dueño) gestiona el personal y la asignación inicial; el admin de evento aprueba solicitudes y hace cierres; las botellas abiertas del depósito se pueden reasignar; no hay turnos; los tragos vendidos se redondean hacia abajo.
 
@@ -178,6 +178,8 @@ Respuesta: `{ "ok": true, "data": … }` o `{ "ok": false, "error": "mensaje", "
 | `jornadas.list` | 8 | Admin del evento: `{evento_id}` → jornadas (la actual marcada) |
 | `jornadas.save` | 8 | Admin general: renombrar o cambiar fecha/turno `{id, nombre, fecha, turno}` |
 | `jornadas.avanzar` | 8 | Admin del evento: cierra la jornada actual y abre la siguiente `{evento_id, fecha, turno, nombre?}`. Exige bares cerrados y sin solicitudes pendientes |
+| `informes.generar` | 9 | Solo admin general: `{evento_id, jornada_id?, incluir:['RESUMEN','BARES','CONSOLIDADO','DEPOSITO','CUENTAS','CAJAS','RENTABILIDAD','DINERO']}` → crea un Google Sheets en Drive y devuelve `url` y enlace `xlsx` |
+| `informes.list` | 9 | Informes generados (por evento) |
 
 ## Cómo probar la Etapa 2
 
@@ -331,3 +333,29 @@ La pantalla **Cerrar bar** ahora tiene 4 partes:
 - En **Cierre** hay un selector de jornada para consultar el cierre de jornadas anteriores (solo lectura). La reapertura es solo para la jornada actual.
 - **Reportes:** filtro por jornada y pestaña **Por jornada**. La exportación por bar incluye jornada y zona.
 - El admin general puede renombrar jornadas (*Ver todas las jornadas → Renombrar*).
+
+## Cómo probar la Etapa 9
+
+> **Actualización:**
+> 1. Ejecute `python generar-codigo-gs.py` y pegue `para-pegar/Codigo.gs` en `Código.gs`.
+> 2. Ejecute **`setup()`**. Crea la hoja `Informes` y anota en cada jornada dónde empieza y termina.
+> 3. Ejecute **`autorizarInformes`** (también está en el menú *Inventario*). Google pedirá permiso para **Google Drive**, donde se guardan los informes. Acéptelo: es su propio script.
+> 4. Publique una **nueva versión** de la implementación.
+
+**Informes** (*Administración → Informes*, o el botón *Informes* en cada evento, en cada jornada y en el cierre):
+- Elija el evento, la jornada (o todas) y las pestañas. *Generar en Google Drive* crea un Google Sheets en la carpeta **"Informes Inventario Bar"** de su Drive.
+- Se puede **abrir**, **compartir** o **descargar como Excel**.
+- Si lo genera otro administrador general, el archivo se comparte con su correo.
+
+| Pestaña | Equivale a la hoja del cliente |
+|---|---|
+| Resumen | Venta por jornada y bar, caja y diferencia |
+| Hoja de cada bar | "INVENTARIO BAR 1/2…": inicial, reposición, devuelto, merma, cortesías, vendido, precio, total; cierre de caja (tarjeta, Yappy, pagos, efectivo, sobrante/faltante) y cuentas del bar |
+| Consolidado por jornada | "REPORTE DE VENTA CON INVENTARIO": depósito al inicio, entradas, salida a bares, devuelto, otros, existencia y venta por bar |
+| Inventario general del depósito | "INV DEPOSITO INVENTARIO GENERAL": empaque, cajas y unidades iniciales, venta por jornada, mermas y cortesías, final, costo y total a pagar |
+| Cuentas y regalías | "CUENTAS Y REGALIA": por persona y detalle |
+| Consumo por cajas | "CONSUMO POR CAJAS": por zona, en unidades y cajas, con costo por caja |
+| Informe final | "INFORME FINAL" (Piso 21): costo de la venta, venta, utilidad y margen por producto |
+| Entrega de dinero | "Formulario de Ingresos": desglose de billetes y monedas, tarjetas, Yappy, Móvil Pago, comprobantes y conciliación |
+
+Los totales usan fórmulas `=SUM(...)`, así que siguen sumando si se corrige un valor a mano en la hoja generada. Todo se calcula con los **cierres vigentes**.

@@ -7,6 +7,7 @@ const MODULOS = [
   { icono: '📦', titulo: 'Depósito', sub: 'Stock, entradas, ajustes y abiertas', href: '#/deposito' },
   { icono: '🎉', titulo: 'Eventos y bares', sub: 'Eventos, bares, personal y asignación de inventario', href: '#/eventos' },
   { icono: '👥', titulo: 'Administradores', sub: 'Quién tiene acceso total', href: '#/admins' },
+  { icono: '📑', titulo: 'Informes', sub: 'Generar los informes del cliente en Google Drive / Excel', href: '#/informes' },
   { icono: '📊', titulo: 'Reportes de venta', sub: 'Por evento, por bar y por producto', href: '#/reportes' },
   { icono: '🧮', titulo: 'Movimientos', sub: 'Historial completo de inventario', href: '#/movimientos' }
 ];

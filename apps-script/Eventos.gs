@@ -160,7 +160,7 @@ function actionEventosEstado_(ctx, d) {
     const antes = ev.estado;
     if (estado === 'FINALIZADO') {
       const j = Db.byId('Jornadas', jornadaActualId_(ev));
-      if (j && j.estado !== 'CERRADA') Db.update('Jornadas', j, { estado: 'CERRADA', cerrada_por: ctx.email, cerrada_en: nowStr_() });
+      if (j && j.estado !== 'CERRADA') Db.update('Jornadas', j, { estado: 'CERRADA', cerrada_por: ctx.email, cerrada_en: nowStr_(), mov_hasta: seqMov_() });
     }
     Db.update('Eventos', ev, { estado: estado });
     bitacora_(ctx, 'EVENTO_ESTADO', 'Eventos', ev.id, { antes: antes, despues: estado });
