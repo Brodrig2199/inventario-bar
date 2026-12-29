@@ -27,12 +27,12 @@ function precioUnitario_(p, pr) {
 
 /**
  * Valida y valoriza los consumos no cobrados (cortesías, consumo de personal, cuentas por cobrar).
- * consumos: [{ tipo, persona, producto_id, cantidad, medida: 'UNIDAD'|'TRAGO'|'BOTELLA' }]
+ * consumos: [{ tipo, persona, motivo (obligatorio en CORTESIA), producto_id, cantidad, medida: 'UNIDAD'|'TRAGO'|'BOTELLA' }]
  * equiv = cuánto inventario consume (unidades, o botellas equivalentes para BOTELLA).
  */
 function valorizarConsumos_(consumos, prods, precios) {
   if (!Array.isArray(consumos)) return [];
-  if (consumos.length > 300) throw new AppError('Demasiadas líneas de cortesías/cuentas.', 'VALIDATION');
+  if (consumos.length > 1000) throw new AppError('Demasiadas líneas de cortesías/cuentas.', 'VALIDATION');
   return consumos.filter(function (c) { return c && !vacio_(c.cantidad) && Number(c.cantidad) !== 0; }).map(function (c) {
     const tipo = String(c.tipo || '').toUpperCase();
     if (!TIPOS_CONSUMO[tipo]) throw new AppError('Tipo de consumo no válido: ' + c.tipo, 'VALIDATION');
@@ -43,6 +43,9 @@ function valorizarConsumos_(consumos, prods, precios) {
     const pr = precios[p.id] || {};
     let medida = String(c.medida || '').toUpperCase() || (p.tipo === 'BOTELLA' ? 'TRAGO' : 'UNIDAD');
     if (p.tipo !== 'BOTELLA') medida = 'UNIDAD';
+    const motivo = tipo === 'CORTESIA'
+      ? motivoObligatorio_(c.motivo, 'Escriba el motivo de la cortesía de ' + p.nombre + ' (' + persona + '). Es obligatorio.')
+      : textoLibre_(c.motivo, 300);
     if (['UNIDAD', 'TRAGO', 'BOTELLA'].indexOf(medida) === -1) throw new AppError('Medida no válida.', 'VALIDATION');
     const cantidad = num_(c.cantidad, persona + ' – ' + p.nombre, { gt: 0, int: true });
     let equiv, precio;
@@ -58,7 +61,7 @@ function valorizarConsumos_(consumos, prods, precios) {
       precio = precioUnitario_(p, pr);
     }
     return {
-      tipo: tipo, persona: persona, producto_id: p.id, nombre: p.nombre, producto_tipo: p.tipo,
+      tipo: tipo, persona: persona, motivo: motivo, regalia_id: c.regalia_id || '', producto_id: p.id, nombre: p.nombre, producto_tipo: p.tipo,
       cantidad: cantidad, medida: medida, equiv: equiv, precio_unitario: round2_(precio), valor: round2_(cantidad * precio)
     };
   });
@@ -118,7 +121,8 @@ function calcularCaja_(caja, dineroReportado, ventaContado) {
 /**
  * Calcula un cierre sin guardar.
  * d.conteo: { producto_id: { cerradas, fracciones:[…], merma, botellas_completas, vendidos (sin inventario) } }
- * d.consumos: cortesías / consumo de personal / cuentas por cobrar (ver valorizarConsumos_)
+ * d.consumos: cortesías / consumo de personal / cuentas por cobrar que agrega el admin (ver valorizarConsumos_).
+ *             Las regalías que el bar registró durante el evento se suman solas (ver Regalias.gs).
  * d.caja: cierre de caja (ver calcularCaja_)   ·   d.dinero_reportado: total simple (compatibilidad)
  *
  *   consumo  = entregado − devuelto
@@ -131,11 +135,18 @@ function calcularCaja_(caja, dineroReportado, ventaContado) {
 function calcularCierre_(bar, d) {
   d = d || {};
   const conteo = d.conteo || {};
-  const ent = entregadoBar_(bar.id);
+  const jornadaId = jornadaActualId_(Db.byId('Eventos', bar.evento_id));
+  const ent = entregadoBar_(bar.id, jornadaId);
   const prods = {};
   Db.all('Productos').forEach(function (p) { prods[p.id] = p; });
   const precios = preciosResueltos_(bar.evento_id, bar.id);
-  const consumos = valorizarConsumos_(d.consumos, prods, precios);
+  const regalias = regaliasComoConsumos_(bar.id, jornadaId);
+  // Si el bar registró o anuló una regalía mientras el admin revisaba, tiene que volver a revisar
+  if (Array.isArray(d.regalias_vistas) && d.regalias_vistas.join(',') !== regalias.map(function (r) { return r.regalia_id; }).join(',')) {
+    throw new AppError('El bar registró o anuló una regalía mientras usted revisaba. Vuelva a revisar el cierre.', 'REGALIAS_CAMBIARON');
+  }
+  const manuales = (Array.isArray(d.consumos) ? d.consumos : []).map(function (c) { return c ? Object.assign({}, c, { regalia_id: '' }) : c; });
+  const consumos = valorizarConsumos_(regalias.concat(manuales), prods, precios);
   const consumidoPor = {};
   consumos.forEach(function (c) { consumidoPor[c.producto_id] = round4_((consumidoPor[c.producto_id] || 0) + c.equiv); });
 
@@ -171,7 +182,8 @@ function calcularCierre_(bar, d) {
     const cort = consumidoPor[pid] || 0;
     const base = {
       producto_id: pid, nombre: p.nombre, tipo: p.tipo, unidad: p.unidad, presentacion: p.presentacion,
-      entregado_inicial: e.inicial, entregado_reposicion: round4_(e.reposicion - e.retiro), entregado_total: e.total
+      entregado_inicial: e.inicial, entregado_reposicion: round4_(e.reposicion - e.retiro),
+      entregado_transferencia: e.transferido, entregado_total: e.total
     };
     if (p.tipo === 'UNIDAD') {
       const dev = num_(vacio_(c.cerradas) ? 0 : c.cerradas, 'Devuelto de ' + p.nombre, { min: 0, int: true });
@@ -248,7 +260,7 @@ function calcularCierre_(bar, d) {
     const precio = Number(precios[pid].precio_unidad) || 0;
     lineas.push(conCosto({
       producto_id: pid, nombre: p.nombre, tipo: p.tipo, unidad: p.unidad, presentacion: '',
-      entregado_inicial: '', entregado_reposicion: '', entregado_total: '',
+      entregado_inicial: '', entregado_reposicion: '', entregado_transferencia: '', entregado_total: '',
       dev_cerradas: '', dev_fracciones: [], dev_total: '', consumo: vend + cort, merma: 0, cortesias: cort, vendido: vend,
       tragos_por_botella: '', tragos_vendidos: '', botellas_completas: '', precio_botella: '',
       precio_aplicado: precio, monto: round2_(vend * precio),
@@ -306,6 +318,9 @@ function actionCierresConfirmar_(ctx, d) {
     const pend = Db.all('Solicitudes').filter(function (s) { return s.bar_id === bar.id && s.estado === 'PENDIENTE'; }).length;
     if (pend) throw new AppError(bar.nombre + ' tiene ' + pend + ' solicitud(es) pendiente(s). Despáchelas o rechácelas antes de cerrar.', 'VALIDATION');
 
+    const trf = transferenciasPendientes_(bar.id);
+    if (trf) throw new AppError(bar.nombre + ' tiene ' + trf + ' transferencia(s) con otro bar sin confirmar. Confírmelas o rechácelas antes de cerrar.', 'VALIDATION');
+
     const calc = calcularCierre_(bar, d);
     const now = nowStr_();
     const cierreId = nextId_('CIE');
@@ -353,6 +368,7 @@ function actionCierresConfirmar_(ctx, d) {
       return {
         cierre_id: cierreId, producto_id: l.producto_id, tipo: l.tipo,
         entregado_inicial: l.entregado_inicial, entregado_reposicion: l.entregado_reposicion, entregado_total: l.entregado_total,
+        entregado_transferencia: l.entregado_transferencia,
         dev_cerradas: l.dev_cerradas, dev_fracciones: (l.dev_fracciones || []).join(';'), dev_total: l.dev_total, vendido: l.vendido,
         consumo: l.consumo, merma: l.merma, cortesias: l.cortesias, botellas_completas: l.botellas_completas, precio_botella: l.precio_botella,
         tragos_por_botella: l.tragos_por_botella, tragos_vendidos: l.tragos_vendidos, precio_aplicado: l.precio_aplicado, monto: l.monto,
@@ -364,7 +380,8 @@ function actionCierresConfirmar_(ctx, d) {
       Db.insertMany('CierreConsumos', calc.consumos.map(function (c) {
         return {
           cierre_id: cierreId, evento_id: bar.evento_id, bar_id: bar.id, tipo: c.tipo, persona: c.persona, producto_id: c.producto_id,
-          cantidad: c.cantidad, medida: c.medida, equiv: c.equiv, precio_unitario: c.precio_unitario, valor: c.valor, jornada_id: jornadaId
+          cantidad: c.cantidad, medida: c.medida, equiv: c.equiv, precio_unitario: c.precio_unitario, valor: c.valor, jornada_id: jornadaId,
+          motivo: c.motivo, regalia_id: c.regalia_id
         };
       }));
     }
@@ -453,6 +470,14 @@ function cierreConDetalle_(c, prods) {
     r.nombre = (prods[x.producto_id] || {}).nombre || x.producto_id;
     return r;
   });
+  // Lo que volvió al depósito, leído del libro de movimientos (no del conteo): es la prueba de la devolución
+  const dev = {};
+  Db.all('Movimientos').forEach(function (m) {
+    if (m.ref_id !== c.id || m.tipo !== 'DEVOLUCION') return;
+    const x = dev[m.producto_id] = dev[m.producto_id] || { nombre: (prods[m.producto_id] || {}).nombre || m.producto_id, cerradas: 0, abiertas: [] };
+    if (m.botella_abierta_id) x.abiertas.push(Number(m.fraccion)); else x.cerradas += Number(m.cerradas || 0);
+  });
+  o.devolucion = Object.keys(dev).map(function (k) { return dev[k]; }).sort(function (a, b) { return String(a.nombre).localeCompare(String(b.nombre), 'es'); });
   o.lineas = Db.all('CierreDetalle').filter(function (dd) { return dd.cierre_id === c.id; }).map(function (dd) {
     const x = limpio_(dd);
     const p = prods[dd.producto_id] || {};
@@ -500,6 +525,9 @@ function actionCierresGet_(ctx, d) {
     precios: (function (pr) { Object.keys(pr).forEach(function (k) { delete pr[k].origen; }); return pr; })(preciosResueltos_(bar.evento_id, bar.id)),
     historial: todos.map(function (c) { return limpio_(c); }),
     solicitudes_pendientes: pend,
+    transferencias_pendientes: esActual ? transferenciasPendientes_(bar.id) : 0,
+    regalias: esActual && bar.estado !== 'CERRADO'
+      ? regaliasComoConsumos_(bar.id, jornadaId).map(function (r) { r.nombre = (prods[r.producto_id] || {}).nombre || r.producto_id; return r; }) : [],
     puedeReabrir: ctx.esAdmin && esActual
   };
 }

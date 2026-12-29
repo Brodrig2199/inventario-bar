@@ -57,7 +57,7 @@ function formEvento(ev, alGuardar) {
       </div>
       <label class="field"><span>Lugar</span><input name="lugar" maxlength="80" value="${esc(ev.lugar || '')}"></label>
       ${nuevo ? `<div class="row2">
-        <label class="field"><span>Cantidad de bares</span><input name="n_bares" type="number" min="0" max="30" step="1" value="2" inputmode="numeric">
+        <label class="field"><span>Cantidad de bares</span><input name="n_bares" type="number" min="0" max="30" step="1" value="3" inputmode="numeric">
           <small>Se crean como "Bar 1", "Bar 2"… Luego puede renombrarlos, agregar o quitar.</small></label>
         <label class="field"><span>Turno de la primera jornada</span><select name="turno"><option value="">Sin turno (evento de una jornada)</option><option value="DIA">Día</option><option value="NOCHE">Noche</option></select>
           <small>En eventos de varios días, cada jornada (día/noche) se cierra por separado.</small></label>
@@ -138,8 +138,16 @@ export function vistaEventoAdmin(state, eventoId) {
                 ${fin() ? '' : `<button class="icon-btn" data-renombrar="${esc(b.id)}" title="Editar nombre y zona" aria-label="Editar ${esc(b.nombre)}">✎</button>
                 <button class="icon-btn" data-borrar="${esc(b.id)}" title="Eliminar" aria-label="Eliminar ${esc(b.nombre)}">🗑</button>`}</span>
             </div>
-            <small class="muted">Cajeras</small>
-            <div class="personas">${b.cajeras.map(persona).join('') || '<span class="muted">Sin cajeras.</span>'}</div>
+            ${b.codigo === undefined || fin() ? '' : `
+            <small class="muted">Código para entrar</small>
+            <div class="codigo-bar">${b.codigo
+              ? `<strong class="codigo">${esc(b.codigo)}</strong>
+                <button class="btn btn-sm" data-copiar="${esc(b.id)}">Copiar</button>
+                <button class="btn btn-sm" data-codigo="${esc(b.id)}">Cambiar</button>
+                <button class="btn-link" data-sincodigo="${esc(b.id)}">Quitar</button>`
+              : `<span class="muted">Sin código.</span><button class="btn btn-sm" data-codigo="${esc(b.id)}">Poner código</button>`}</div>`}
+            <small class="muted">Cajeras con correo (opcional)</small>
+            <div class="personas">${b.cajeras.map(persona).join('') || '<span class="muted">Ninguna.</span>'}</div>
             ${formEmail('CAJERA', b.id)}
             <div class="bar-acciones">
               ${b.estado === 'ABIERTO' && !fin() ? `<a class="btn btn-sm btn-primary" href="#/asignar/${esc(b.id)}">Asignar inventario</a>` : ''}
@@ -174,6 +182,19 @@ export function vistaEventoAdmin(state, eventoId) {
     if (t.id === 'nuevo-bar') return formBar({ evento_id: eventoId }, zonas, cargar);
     if (t.dataset.renombrar) return formBar(data.bares.find(b => b.id === t.dataset.renombrar), zonas, cargar);
     if (t.dataset.entregado) return verEntregado(t.dataset.entregado, `Lo entregado – ${t.dataset.nombre}`);
+    if (t.dataset.copiar) {
+      const b = data.bares.find(x => x.id === t.dataset.copiar);
+      const texto = `${b.nombre} – ${data.evento.nombre}\nEntrar en: ${location.origin}${location.pathname}\nCódigo: ${b.codigo}`;
+      try { await navigator.clipboard.writeText(texto); toast('Copiado: enlace y código del bar', 'ok'); } catch { toast(`Código de ${b.nombre}: ${b.codigo}`, 'info', 8000); }
+      return;
+    }
+    if (t.dataset.codigo) return formCodigo(data.bares.find(x => x.id === t.dataset.codigo), cargar);
+    if (t.dataset.sincodigo) {
+      const b = data.bares.find(x => x.id === t.dataset.sincodigo);
+      if (!(await confirmar('Quitar código', `Quien haya entrado a ${b.nombre} con código saldrá de inmediato y no podrá volver a entrar así.`, { submit: 'Quitar', peligro: true }))) return;
+      try { await call('bares.codigo', { bar_id: b.id, quitar: true }); toast('Código quitado', 'ok'); cargar(); } catch (err) { toast(err.message, 'err', 6000); }
+      return;
+    }
     if (t.dataset.borrar) {
       const b = data.bares.find(x => x.id === t.dataset.borrar);
       if (!(await confirmar('Eliminar bar', `¿Eliminar ${b.nombre}? Solo es posible si todavía no recibió inventario.`, { submit: 'Eliminar', peligro: true }))) return;
@@ -199,6 +220,21 @@ export function vistaEventoAdmin(state, eventoId) {
 
   cargar();
   return { conservar: true, refresh: c => { if (!isModalOpen() && !document.activeElement?.matches('input') && c.some(k => k === eventoId || k === 'permisos')) cargar(); } };
+}
+
+function formCodigo(bar, alGuardar) {
+  modal({
+    titulo: `Código de ${bar.nombre}`,
+    html: `
+      <label class="field"><span>Código nuevo</span><input name="codigo" maxlength="16" autocomplete="off" placeholder="Vacío = uno al azar">
+        <small>De 3 a 12 letras o números. Uno fácil como BAR 1 sirve para probar; para un evento real conviene uno al azar.</small></label>
+      ${bar.codigo ? '<p class="muted">Quien haya entrado con el código actual saldrá y necesitará el nuevo.</p>' : ''}`,
+    async onSubmit(d) {
+      const r = await call('bares.codigo', { bar_id: bar.id, codigo: d.codigo });
+      toast(`Código de ${bar.nombre}: ${r.codigo}`, 'ok', 6000);
+      alGuardar();
+    }
+  });
 }
 
 function formBar(bar, zonas, alGuardar) {

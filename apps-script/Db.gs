@@ -20,7 +20,7 @@ const SCHEMA = {
   // mov_desde / mov_hasta: número del último movimiento al abrir / al cerrar (para reconstruir el depósito por jornada)
   Jornadas: ['id', 'evento_id', 'nombre', 'fecha', 'turno', 'orden', 'estado', 'abierta_por', 'abierta_en', 'cerrada_por', 'cerrada_en',
     'mov_desde', 'mov_hasta'],
-  Bares: ['id', 'evento_id', 'nombre', 'orden', 'estado', 'cierre_vigente_id', 'zona'],
+  Bares: ['id', 'evento_id', 'nombre', 'orden', 'estado', 'cierre_vigente_id', 'zona', 'codigo'],
   Asignaciones: ['id', 'evento_id', 'bar_id', 'email', 'rol', 'activo', 'asignado_por', 'asignado_en',
     'retirado_por', 'retirado_en'],
   // cantidad/cerradas/fraccion = EFECTO SOBRE EL DEPÓSITO (+ entra, − sale).
@@ -30,6 +30,13 @@ const SCHEMA = {
   Solicitudes: ['id', 'evento_id', 'bar_id', 'estado', 'nota', 'solicitado_por', 'solicitado_nombre', 'solicitado_en',
     'atendido_por', 'atendido_nombre', 'atendido_en', 'motivo_rechazo', 'nota_despacho', 'jornada_id'],
   SolicitudDetalle: ['solicitud_id', 'producto_id', 'cant_pedida', 'cant_despachada'],
+  // Entre bares del mismo evento. iniciada: ORIGEN (envía) | DESTINO (pide). estado: PENDIENTE | RECIBIDA | RECHAZADA | CANCELADA
+  Transferencias: ['id', 'evento_id', 'jornada_id', 'bar_origen_id', 'bar_destino_id', 'iniciada', 'estado', 'nota',
+    'creado_por', 'creado_nombre', 'creado_en', 'atendido_por', 'atendido_nombre', 'atendido_en', 'motivo_rechazo'],
+  TransferenciaDetalle: ['transferencia_id', 'producto_id', 'cantidad'],
+  // Cortesías registradas por el bar durante el evento (motivo obligatorio). estado: ACTIVA | ANULADA
+  Regalias: ['id', 'evento_id', 'jornada_id', 'bar_id', 'producto_id', 'cantidad', 'medida', 'equiv', 'motivo', 'persona', 'estado',
+    'registrado_por', 'registrado_nombre', 'registrado_en', 'anulado_por', 'anulado_nombre', 'anulado_en', 'motivo_anulacion'],
   Cierres: ['id', 'evento_id', 'bar_id', 'version', 'estado', 'total_venta', 'dinero_reportado', 'diferencia',
     'observaciones', 'cerrado_por', 'cerrado_nombre', 'cerrado_en', 'anulado_por', 'anulado_nombre', 'anulado_en',
     'motivo_anulacion', 'venta_contado', 'venta_credito', 'valor_cortesias', 'valor_personal', 'valor_merma',
@@ -37,10 +44,11 @@ const SCHEMA = {
   CierreDetalle: ['cierre_id', 'producto_id', 'tipo', 'entregado_inicial', 'entregado_reposicion', 'entregado_total',
     'dev_cerradas', 'dev_fracciones', 'dev_total', 'vendido', 'tragos_por_botella', 'tragos_vendidos',
     'precio_aplicado', 'monto', 'unidades_por_venta', 'paquetes_vendidos', 'unidades_sueltas',
-    'costo_unitario', 'costo_total', 'consumo', 'merma', 'cortesias', 'botellas_completas', 'precio_botella'],
+    'costo_unitario', 'costo_total', 'consumo', 'merma', 'cortesias', 'botellas_completas', 'precio_botella',
+    'entregado_transferencia'],
   // Cortesías, consumo de personal y cuentas por cobrar de cada cierre (para "Cuentas y regalías")
   CierreConsumos: ['cierre_id', 'evento_id', 'bar_id', 'tipo', 'persona', 'producto_id', 'cantidad', 'medida', 'equiv',
-    'precio_unitario', 'valor', 'jornada_id'],
+    'precio_unitario', 'valor', 'jornada_id', 'motivo', 'regalia_id'],
   // Precios de venta por evento (bar_id vacío) o excepción por bar. Campo vacío = usa el precio base del producto.
   PreciosEvento: ['evento_id', 'bar_id', 'producto_id', 'precio_unidad', 'unidades_por_venta', 'precio_trago',
     'precio_botella', 'actualizado_por', 'actualizado_en'],
@@ -50,10 +58,11 @@ const SCHEMA = {
 };
 
 /** Columnas que se guardan como texto plano (evita que Sheets convierta ids/fechas). */
-const TEXT_COL_RE = /^(id|.*_id|fecha|.*_en|email|.*_por|clave|dev_fracciones|.*_json|efectivo_desglose|persona)$/;
+const TEXT_COL_RE = /^(id|.*_id|fecha|.*_en|email|.*_por|clave|dev_fracciones|.*_json|efectivo_desglose|persona|codigo|nota|motivo|motivo_.*)$/;
 
 /** Hojas que nadie debe editar a mano (solo el sistema). */
-const PROTECTED_SHEETS = ['Deposito', 'BotellasAbiertas', 'Movimientos', 'Cierres', 'CierreDetalle', 'CierreConsumos', 'Bitacora'];
+const PROTECTED_SHEETS = ['Deposito', 'BotellasAbiertas', 'Movimientos', 'Cierres', 'CierreDetalle', 'CierreConsumos', 'Bitacora',
+  'Transferencias', 'TransferenciaDetalle', 'Regalias'];
 
 class AppError extends Error {
   constructor(message, code) {

@@ -2,7 +2,8 @@
 // cierre de caja, confirmación, resultado y reapertura.
 // El cálculo en pantalla es una guía; el servidor recalcula todo al revisar y al confirmar.
 import { call } from '../api.js';
-import { $, $$, esc, render, toast, fmtMoney, fmtNum, fmtFrac, fmtFecha, badge, modal, borrador } from '../ui.js';
+import { $, $$, esc, render, toast, fmtMoney, fmtNum, fmtFrac, fmtFecha, badge, modal, isModalOpen, borrador } from '../ui.js';
+import { medidaTxt } from './regalias.js';
 
 const EPS = 1e-9;
 const r4 = n => Math.round(n * 10000) / 10000;
@@ -90,7 +91,7 @@ export function tablaCierre(lineas) {
         const mc = [Number(l.merma) ? `merma ${fmtNum(l.merma)}` : '', Number(l.cortesias) ? `cort./cuentas ${fmtNum(l.cortesias)}` : ''].filter(Boolean).join(' · ');
         return `<tr>
           <td class="td-main"><strong>${esc(l.nombre)}</strong><small>${esS ? 'sin inventario' : esB ? `${esc(l.presentacion || '')} · ${fmtNum(l.tragos_por_botella)} tragos/botella` : esc(l.unidad || '')}</small></td>
-          <td class="num" data-label="Entregado">${esS ? '—' : fmtNum(l.entregado_total)}${Number(l.entregado_reposicion) ? ` <small>${fmtNum(l.entregado_inicial)} + ${fmtNum(l.entregado_reposicion)} repos.</small>` : ''}</td>
+          <td class="num" data-label="Entregado">${esS ? '—' : fmtNum(l.entregado_total)}${Number(l.entregado_reposicion) || Number(l.entregado_transferencia) ? ` <small>${fmtNum(l.entregado_inicial)}${Number(l.entregado_reposicion) ? ` + ${fmtNum(l.entregado_reposicion)} repos.` : ''}${Number(l.entregado_transferencia) ? ` ${Number(l.entregado_transferencia) > 0 ? '+' : '−'} ${fmtNum(Math.abs(l.entregado_transferencia))} transf.` : ''}</small>` : ''}</td>
           <td class="num" data-label="Devuelto">${esS ? '—' : fmtNum(l.dev_total)}${esB && fr.length ? ` <small>${fmtNum(l.dev_cerradas)} cerr. + ${fr.map(f => f ? fmtFrac(f) : 'vacía').join(', ')}</small>` : ''}</td>
           <td class="num" data-label="Merma / cortesías">${mc ? `<small>${mc}</small>` : '<span class="muted">—</span>'}</td>
           <td class="num" data-label="Vendido">${esB
@@ -110,10 +111,11 @@ function tablaConsumos(consumos) {
   return `
     <h2>Cuentas y regalías</h2>
     <div class="tabla-wrap"><table class="tabla">
-      <thead><tr><th>Persona / cuenta</th><th>Tipo</th><th>Producto</th><th class="num">Cantidad</th><th class="num">Valor</th></tr></thead>
+      <thead><tr><th>Persona / cuenta</th><th>Tipo</th><th>Motivo</th><th>Producto</th><th class="num">Cantidad</th><th class="num">Valor</th></tr></thead>
       <tbody>${consumos.map(c => `<tr>
         <td class="td-main"><strong>${esc(c.persona)}</strong></td>
         <td data-label="Tipo">${esc(TIPOS[c.tipo] || c.tipo)}</td>
+        <td data-label="Motivo">${c.motivo ? esc(c.motivo) : '<span class="muted">—</span>'}</td>
         <td data-label="Producto">${esc(c.nombre)}</td>
         <td class="num" data-label="Cantidad">${fmtNum(c.cantidad)} ${c.medida === 'TRAGO' ? 'tragos' : c.medida === 'BOTELLA' ? 'bot.' : ''}</td>
         <td class="num" data-label="Valor">${fmtMoney(c.valor)}</td></tr>`).join('')}</tbody>
@@ -155,6 +157,17 @@ function cajaHtml(c) {
         ${(cj.gastos || []).map(g => fila(`Pagado con la caja: ${esc(g.concepto)}`, g.monto)).join('')}
         ${fila('Total reportado', c.dinero_reportado, 'total')}
       </ul>
+    </div>`;
+}
+
+/** Lo que volvió al depósito con este cierre (según los movimientos registrados). */
+function devolucionHtml(c) {
+  if (!c.devolucion) return ''; // servidor anterior
+  return `
+    <div class="card caja-res">
+      <h2>↩️ Devuelto al depósito</h2>
+      ${c.devolucion.length ? `<ul class="resumen-lista">${c.devolucion.map(d => `<li><span>${esc(d.nombre)}</span><strong>${[d.cerradas ? fmtNum(d.cerradas) : '', ...d.abiertas.map(f => `${fmtFrac(f)} abierta`)].filter(Boolean).join(' + ')}</strong></li>`).join('')}</ul>
+      <small class="muted">Ya está sumado al stock del depósito.</small>` : '<p class="muted">Este bar no devolvió nada.</p>'}
     </div>`;
 }
 
@@ -217,6 +230,8 @@ export function vistaCierre(state, barId) {
       </div>
       ${g.solicitudes_pendientes ? `<p class="alert alert-warn">Hay ${g.solicitudes_pendientes} solicitud(es) pendiente(s) de este bar. Despáchelas o rechácelas antes de cerrar.</p>` : ''}
 
+      ${g.transferencias_pendientes ? `<p class="alert alert-warn">Hay ${g.transferencias_pendientes} transferencia(s) con otro bar sin confirmar. Confírmelas o rechácelas en el <a href="#/evento/${esc(g.evento.id)}">panel del evento</a> antes de cerrar.</p>` : ''}
+
       <h2>1. Conteo de lo devuelto</h2>
       <p class="muted" style="margin-top:-.4rem">Para botellas: las cerradas y, por cada abierta, cuánto le queda. <strong>Merma</strong> = rotura o derrame.</p>
       <div id="lineas" class="cierre-lineas">
@@ -232,6 +247,8 @@ export function vistaCierre(state, barId) {
 
       <h2>${v.servicios.length ? '3' : '2'}. Cortesías, consumo de personal y cuentas</h2>
       <p class="muted" style="margin-top:-.4rem">Lo que salió del bar sin cobrarse en caja: regalías (DJ, artista), consumo del personal y cuentas por cobrar (por ejemplo, la cuenta de un hotel).</p>
+      ${g.regalias?.length ? `<div class="card regalias-cierre"><strong>🎁 Regalías que registró el bar</strong> <small class="muted">(se suman solas, no las repita)</small>
+        <ul class="resumen-lista">${g.regalias.map(r => `<li><span>${fmtNum(r.cantidad)} ${medidaTxt(r)} ${esc(r.nombre)} <small class="muted">· ${esc(r.motivo)}</small></span><strong>${esc(r.persona)}</strong></li>`).join('')}</ul></div>` : ''}
       <datalist id="personas-dl"></datalist>
       <div id="consumos" class="consumos">${v.consumos.map(consumoHtml).join('')}</div>
       <button type="button" class="btn btn-sm" id="add-consumo">+ Agregar</button>
@@ -260,7 +277,7 @@ export function vistaCierre(state, barId) {
 
       <div class="sticky-foot">
         <span id="total-pie"></span>
-        <button class="btn btn-primary" id="revisar" ${g.solicitudes_pendientes ? 'disabled' : ''}>Revisar y cerrar</button>
+        <button class="btn btn-primary" id="revisar" ${g.solicitudes_pendientes || g.transferencias_pendientes ? 'disabled' : ''}>Revisar y cerrar</button>
       </div>`;
     if (Object.keys(cj.desglose || {}).length) $('#desglose').hidden = false;
     recalcular();
@@ -331,6 +348,7 @@ export function vistaCierre(state, barId) {
         </select>
         <span class="consumo-valor" data-valor></span>
         <button type="button" class="x" data-quitar-consumo aria-label="Quitar">×</button>
+        <input data-c="motivo" maxlength="300" value="${esc(c.motivo || '')}" aria-label="Motivo">
       </div>`;
   }
 
@@ -370,10 +388,18 @@ export function vistaCierre(state, barId) {
     let contado = 0, credito = 0, errores = 0;
     // Consumos → equivalente por producto
     const cortPor = {};
+    (v.data.regalias || []).forEach(r => {
+      const prod = v.prods[r.producto_id];
+      if (prod) cortPor[prod.id] = r4((cortPor[prod.id] || 0) + valorizarConsumo(r, prod, precio(prod.id)).equiv);
+    });
     $$('.consumo-row').forEach((row, i) => {
       const c = v.consumos[i];
       const prod = v.prods[c.producto_id];
       $('[data-c=medida]', row).hidden = prod?.tipo !== 'BOTELLA';
+      const mot = $('[data-c=motivo]', row);
+      const falta = c.tipo === 'CORTESIA' && (c.motivo || '').trim().length < 3;
+      mot.placeholder = c.tipo === 'CORTESIA' ? 'Motivo de la cortesía (obligatorio)' : 'Nota (opcional)';
+      mot.classList.toggle('invalido', falta && !!prod && !vacio(c.cantidad));
       if (!prod || vacio(c.cantidad)) { $('[data-valor]', row).textContent = ''; return; }
       const r = valorizarConsumo(c, prod, precio(prod.id));
       cortPor[prod.id] = r4((cortPor[prod.id] || 0) + r.equiv);
@@ -410,7 +436,7 @@ export function vistaCierre(state, barId) {
     const cj = calcularCaja(v.caja, contado);
     $('#total-pie').innerHTML = `Contado: <strong>${fmtMoney(contado)}</strong>${credito ? ` · Crédito ${fmtMoney(r2(credito))}` : ''}${cj.reportado === null ? ''
       : ` · Caja ${fmtMoney(cj.reportado)} · <span class="${cj.diferencia < 0 ? 'neg' : cj.diferencia > 0 ? 'pos' : ''}">${cj.diferencia < 0 ? 'Faltan' : cj.diferencia > 0 ? 'Sobran' : 'Cuadra'} ${cj.diferencia ? fmtMoney(Math.abs(cj.diferencia)) : ''}</span>`}`;
-    $('#revisar').disabled = errores > 0 || !!v.data.solicitudes_pendientes;
+    $('#revisar').disabled = errores > 0 || !!v.data.solicitudes_pendientes || !!v.data.transferencias_pendientes;
   }
 
   const pg = $('#pg');
@@ -495,6 +521,8 @@ export function vistaCierre(state, barId) {
     } finally {
       btn.disabled = false; btn.classList.remove('busy');
     }
+    // El servidor rechaza el cierre si las regalías cambiaron después de esta revisión
+    datos.regalias_vistas = pv.consumos.map(c => c.regalia_id).filter(Boolean);
     modal({
       titulo: `Confirmar cierre de ${v.data.bar.nombre}`,
       ancho: 'ancho',
@@ -536,6 +564,7 @@ export function vistaCierre(state, barId) {
       </div>
       ${totalesHtml(c)}
       <div class="tabla-wrap">${c.lineas.length ? tablaCierre(c.lineas) : '<div class="tabla-vacia">El bar no tenía inventario.</div>'}</div>
+      ${devolucionHtml(c)}
       ${tablaConsumos(c.consumos)}
       ${cajaHtml(c)}
       ${c.observaciones ? `<p class="card">Observaciones: ${esc(c.observaciones)}</p>` : ''}
@@ -563,8 +592,13 @@ export function vistaCierre(state, barId) {
   return {
     conservar: true,
     refresh: c => {
-      // Solo refrescar el resultado; no pisar un conteo en curso.
-      if (v.data && !enFormulario() && c.includes(v.data.evento.id)) cargar();
+      if (!v.data || !c.includes(v.data.evento.id) || isModalOpen()) return;
+      // Con un conteo en curso solo se recarga si nadie está escribiendo (lo escrito se guarda y se repone).
+      if (enFormulario()) {
+        if (pg.contains(document.activeElement) && document.activeElement.matches('input, select')) return;
+        leer();
+      }
+      cargar();
     }
   };
 }

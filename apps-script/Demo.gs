@@ -15,7 +15,8 @@ const DOMINIO_DEMO = '@demo.local';
 const USUARIOS_DEMO = [
   { email: 'admin.evento' + DOMINIO_DEMO, nombre: 'Admin de evento (demo)' },
   { email: 'cajera1' + DOMINIO_DEMO, nombre: 'Cajera 1 (demo)' },
-  { email: 'cajera2' + DOMINIO_DEMO, nombre: 'Cajera 2 (demo)' }
+  { email: 'cajera2' + DOMINIO_DEMO, nombre: 'Cajera 2 (demo)' },
+  { email: 'cajera3' + DOMINIO_DEMO, nombre: 'Cajera 3 (demo)' }
 ];
 
 function esEmailDemo_(email) { return normEmail_(email).slice(-DOMINIO_DEMO.length) === DOMINIO_DEMO; }
@@ -85,7 +86,8 @@ function actionDemoActivar_(ctx, d) {
  * Deja todo listo para la demo (se puede ejecutar varias veces sin duplicar):
  *  - activa el modo demo y registra los usuarios demo con nombre;
  *  - si no existe "Evento de Prueba", carga los datos de prueba;
- *  - asigna admin.evento@demo.local como admin del evento y cajera1/cajera2@demo.local a Bar 1 / Bar 2.
+ *  - deja el evento con al menos 3 bares (Bar 3 sin inventario, para probar transferencias), cada uno con su código;
+ *  - asigna admin.evento@demo.local como admin del evento y cajera1/2/3@demo.local a los tres primeros bares.
  * Menú: Inventario → Preparar demo.
  */
 function prepararDemo() {
@@ -102,6 +104,11 @@ function prepararDemo() {
     const ev = Db.all('Eventos').find(function (e) { return e.nombre === 'Evento de Prueba'; });
     const bares = Db.all('Bares').filter(function (b) { return b.evento_id === ev.id; })
       .sort(function (a, b) { return Number(a.orden || 0) - Number(b.orden || 0); });
+    while (bares.length < 3 && ev.estado !== 'FINALIZADO') {
+      const n = bares.length + 1;
+      bares.push(Db.insert('Bares', { id: nextId_('BAR'), evento_id: ev.id, nombre: 'Bar ' + n, orden: n, estado: 'ABIERTO', cierre_vigente_id: '', codigo: codigoInicial_('Bar ' + n) }));
+    }
+    completarCodigos_();
     const owner = normEmail_(Session.getEffectiveUser().getEmail());
     const asignar = function (email, rol, barId) {
       const ya = Db.all('Asignaciones').some(function (a) {
@@ -114,6 +121,7 @@ function prepararDemo() {
     asignar(USUARIOS_DEMO[0].email, 'ADMIN_EVENTO', '');
     if (bares[0]) asignar(USUARIOS_DEMO[1].email, 'CAJERA', bares[0].id);
     if (bares[1]) asignar(USUARIOS_DEMO[2].email, 'CAJERA', bares[1].id);
+    if (bares[2]) asignar(USUARIOS_DEMO[3].email, 'CAJERA', bares[2].id);
     bitacora_(null, 'DEMO_PREPARADA', 'Eventos', ev.id, null);
   });
   bumpPermisos_();

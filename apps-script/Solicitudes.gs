@@ -52,7 +52,7 @@ function actionSolicitudesCrear_(ctx, d) {
     const s = Db.insert('Solicitudes', {
       id: nextId_('SOL'), evento_id: bar.evento_id, bar_id: bar.id, estado: 'PENDIENTE',
       jornada_id: jornadaActualId_(Db.byId('Eventos', bar.evento_id)),
-      nota: String(d.nota || '').trim().slice(0, 300),
+      nota: textoLibre_(d.nota, 300),
       solicitado_por: ctx.email, solicitado_nombre: ctx.nombre, solicitado_en: nowStr_(),
       atendido_por: '', atendido_nombre: '', atendido_en: '', motivo_rechazo: '', nota_despacho: ''
     });

@@ -1,6 +1,7 @@
 // Vistas comunes: login, sin acceso, error y selector de contexto.
-import { renderBotonGoogle } from '../auth.js';
-import { esc, render, fmtFecha, $ } from '../ui.js';
+import { initAuth, renderBotonGoogle, iniciarSesionBar } from '../auth.js';
+import { callPublico, setDemoComo } from '../api.js';
+import { esc, render, fmtFecha, conBoton, $ } from '../ui.js';
 
 const CFG = window.APP_CONFIG;
 
@@ -9,11 +10,38 @@ export function vistaLogin(mensaje = '') {
     <div class="login">
       <img src="icons/icon-512.png" alt="" class="login-logo" width="96" height="96">
       <h1>${esc(CFG.NOMBRE_APP)}</h1>
-      <p class="muted">Inicie sesión con su cuenta de Google para continuar.</p>
       ${mensaje ? `<p class="alert alert-warn">${esc(mensaje)}</p>` : ''}
-      <div id="gbtn" class="gbtn"></div>
+      <form id="f-codigo" class="login-codigo" novalidate>
+        <h2>Soy de un bar</h2>
+        <label class="field"><span>Nombre de la cajera</span><input name="nombre" maxlength="40" autocomplete="off" placeholder="Ej. María"></label>
+        <label class="field"><span>Código del bar</span>
+          <input name="codigo" class="codigo-input" maxlength="16" autocomplete="off" autocapitalize="characters" spellcheck="false" placeholder="BAR 1"></label>
+        <p class="alert alert-err" id="err-codigo" hidden></p>
+        <button class="btn btn-primary btn-ancho" type="submit">Entrar al bar</button>
+      </form>
+      <div class="login-sep"><span>Administradores y personal con correo</span></div>
+      <div id="gbtn" class="gbtn"><small class="muted">Cargando…</small></div>
     </div>`);
-  renderBotonGoogle($('#gbtn'));
+  const cont = $('#gbtn');
+  initAuth().then(() => { if (cont.isConnected) { cont.innerHTML = ''; renderBotonGoogle(cont); } })
+    .catch(e => { cont.innerHTML = `<small class="muted">${esc(e.message)}</small>`; });
+
+  const form = $('#f-codigo');
+  form.addEventListener('submit', async e => {
+    e.preventDefault();
+    const err = $('#err-codigo');
+    const mostrar = (msg, campo) => { err.textContent = msg; err.hidden = !msg; campo?.focus(); };
+    if (form.nombre.value.trim().length < 2) return mostrar('Escriba su nombre.', form.nombre);
+    if (!form.codigo.value.trim()) return mostrar('Escriba el código del bar.', form.codigo);
+    mostrar('');
+    let r;
+    await conBoton($('[type=submit]', form), async () => {
+      try { r = await callPublico('codigo.entrar', { codigo: form.codigo.value, nombre: form.nombre.value }); } catch (ex) { mostrar(ex.message); }
+    });
+    if (!r) return;
+    setDemoComo('');
+    iniciarSesionBar(r.token);
+  });
 }
 
 export function vistaSinAcceso(mensaje) {

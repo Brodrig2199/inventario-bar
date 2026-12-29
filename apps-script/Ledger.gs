@@ -9,9 +9,11 @@
  */
 
 // RETIRO = corrección antes del cierre: inventario que vuelve de un bar al depósito (resta de lo entregado).
-const TIPOS_MOV = ['INICIAL', 'ENTRADA', 'AJUSTE', 'ASIGNACION', 'REPOSICION', 'RETIRO', 'DEVOLUCION', 'REVERSO'];
+const TIPOS_MOV = ['INICIAL', 'ENTRADA', 'AJUSTE', 'ASIGNACION', 'REPOSICION', 'RETIRO', 'DEVOLUCION', 'REVERSO',
+  'TRANSFERENCIA_SALIDA', 'TRANSFERENCIA_ENTRADA'];
 // Tipos que cuentan como "entregado al bar" (con signo invertido: lo que sale del depósito entra al bar).
-const TIPOS_ENTREGA = ['ASIGNACION', 'REPOSICION', 'RETIRO'];
+// Las transferencias van en pareja (sale de un bar y entra a otro): en el depósito suman cero.
+const TIPOS_ENTREGA = ['ASIGNACION', 'REPOSICION', 'RETIRO', 'TRANSFERENCIA_SALIDA', 'TRANSFERENCIA_ENTRADA'];
 
 function round4_(n) {
   return Math.round(Number(n) * 10000) / 10000;

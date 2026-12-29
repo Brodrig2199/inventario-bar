@@ -7,7 +7,7 @@ const OPCIONES = [
   ['BARES', 'Hoja de cada bar', 'Inventario inicial, reposición, devuelto, merma, venta y cierre de caja de cada bar ("INVENTARIO BAR").'],
   ['CONSOLIDADO', 'Consolidado por jornada', 'Depósito al inicio, entradas, salidas, existencia y venta por bar ("REPORTE DE VENTA CON INVENTARIO").'],
   ['DEPOSITO', 'Inventario general del depósito', 'Cajas y unidades iniciales, venta por jornada, mermas y cortesías, final y total a pagar.'],
-  ['CUENTAS', 'Cuentas y regalías', 'Cortesías, consumo de personal y cuentas por cobrar por persona.'],
+  ['CUENTAS', 'Cuentas y regalías', 'Cortesías (con su motivo), consumo de personal y cuentas por cobrar por persona.'],
   ['CAJAS', 'Consumo por cajas', 'Consumo por zona en unidades y cajas, con costo por caja.'],
   ['RENTABILIDAD', 'Informe final (rentabilidad)', 'Costo de lo consumido, venta, utilidad y margen por producto.'],
   ['DINERO', 'Entrega de dinero', 'Desglose de billetes y monedas, tarjetas, Yappy, comprobantes y conciliación por bar.']

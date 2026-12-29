@@ -24,6 +24,7 @@ apps-script/   código del backend (se copia al editor de Apps Script)
 | 7 | Cierre ampliado: merma, cortesías y cuentas, botella/trago, cierre de caja completo | ✅ |
 | 8 | Jornadas (día/noche) dentro del evento | ✅ |
 | 9 | Generador de informes (Google Sheets / Excel) | ✅ |
+| 10 | Entrar con código de bar, transferencias entre bares, regalías con motivo obligatorio | ✅ |
 
 Decisiones: el admin general (dueño) gestiona el personal y la asignación inicial; el admin de evento aprueba solicitudes y hace cierres; las botellas abiertas del depósito se pueden reasignar; no hay turnos; los tragos vendidos se redondean hacia abajo.
 
@@ -36,11 +37,33 @@ Decisiones: el admin general (dueño) gestiona el personal y la asignación inic
    - En **⚙ Configuración del proyecto**, active *Mostrar "appsscript.json"* y reemplace su contenido por el de `apps-script/appsscript.json` (zona horaria `America/Panama`).
 2. **Ejecutar, en este orden** (en el editor: elegir la función → ▶ Ejecutar → aceptar permisos):
    - `setup`: crea o actualiza las hojas y lo deja a usted como administrador general.
-   - `prepararDemo`: carga productos, depósito y "Evento de Prueba" con Bar 1 y Bar 2, crea los usuarios demo y activa el modo demo.
+   - `prepararDemo`: carga productos, depósito y "Evento de Prueba" con Bar 1, Bar 2 y Bar 3 (cada uno con su código), crea los usuarios demo y activa el modo demo.
    - `autorizarInformes`: da permiso de Google Drive para los informes.
 3. **Publicar**: *Implementar → Administrar implementaciones → ✏️ → Versión: Nueva versión → Implementar*. La URL `/exec` no cambia.
 4. **Render + Google**: la URL del sitio en Render (por ejemplo `https://inventario-bar.onrender.com`) debe estar en *Google Auth Platform → Clientes → Orígenes autorizados*, y la app **publicada** en *Público*.
 5. **Entrar** al sitio con su cuenta de Google. Arriba aparece la barra amarilla **MODO DEMO · Ver como**.
+
+## 🔑 Entrar con el código del bar
+
+No hace falta un correo por bar. En *Eventos → (evento)*, cada bar muestra su **código**. De entrada es el nombre del bar: `BAR 1`, `BAR 2`, `BAR 3` (da igual escribir `bar1` o `Bar 1`). Quien atiende abre el sitio, escribe **su nombre** y el código, y entra solo a ese bar.
+
+- ⚠️ `BAR 1` es fácil de adivinar: cualquiera con el enlace podría entrar a ese bar. Está bien para probar; antes de un evento real use *Cambiar* y deje el campo vacío para generar uno al azar.
+- Dos eventos en curso no pueden tener el mismo código: si ya hay un `BAR 1`, el bar del segundo evento recibe uno al azar. Al finalizar el primero, el código queda libre.
+- El código lo ve, cambia o quita únicamente el administrador general. Al cambiarlo, quien había entrado con el anterior sale de inmediato.
+- Todo queda registrado con el nombre escrito y el bar: `María (Bar 1)`. Ese nombre no está verificado como el de una cuenta de Google.
+- La sesión dura 16 horas y deja de servir cuando el evento se finaliza.
+- Los correos por bar siguen funcionando igual, para cuando los quiera usar.
+
+## 🔁 Transferencias entre bares
+
+En la pantalla del bar, *Transferir entre bares*: **Pedir** (al bar se le acabó algo) o **Enviar**. El otro bar confirma y en ese momento el producto pasa de uno a otro; el depósito no cambia. También puede confirmar el admin del evento desde su panel.
+
+- Solo unidades y botellas cerradas, y nunca más de lo que el bar recibió menos sus regalías. La app no sabe lo vendido hasta el cierre.
+- Con una transferencia sin confirmar no se puede cerrar ninguno de los dos bares, cambiar de jornada ni finalizar el evento.
+
+## 🎁 Regalías
+
+En la pantalla del bar, *Dar regalía*: producto, cantidad y **motivo obligatorio**. El admin del evento las ve en vivo y entran solas al cierre como cortesía. Si hubo un error se anulan (también con motivo) y quedan en el historial. Las cortesías que agrega el admin en el cierre también exigen motivo.
 
 ## 🎭 Modo demo ("Ver como")
 
@@ -50,7 +73,7 @@ Sirve para probar y mostrar todo el flujo **sin tener todavía los correos del p
 |---|---|
 | Su cuenta (administrador general) | Todo: productos, depósito, eventos, precios, informes |
 | **Admin de evento (demo)** | Panel del evento: solicitudes en vivo, despachar, cerrar bares, jornadas |
-| **Cajera 1 (demo)** / **Cajera 2 (demo)** | Pantalla de celular del Bar 1 / Bar 2: pedir, mis solicitudes, lo entregado |
+| **Cajera 1 / 2 / 3 (demo)** | Pantalla de celular del Bar 1 / 2 / 3: pedir, transferir, regalías, mis solicitudes, lo entregado |
 
 Ejemplo de prueba completa:
 1. Como *Cajera 1* → *Pedir suministros*.
@@ -221,6 +244,13 @@ Respuesta: `{ "ok": true, "data": … }` o `{ "ok": false, "error": "mensaje", "
 | `jornadas.avanzar` | 8 | Admin del evento: cierra la jornada actual y abre la siguiente `{evento_id, fecha, turno, nombre?}`. Exige bares cerrados y sin solicitudes pendientes |
 | `informes.generar` | 9 | Solo admin general: `{evento_id, jornada_id?, incluir:['RESUMEN','BARES','CONSOLIDADO','DEPOSITO','CUENTAS','CAJAS','RENTABILIDAD','DINERO']}` → crea un Google Sheets en Drive y devuelve `url` y enlace `xlsx` |
 | `informes.list` | 9 | Informes generados (por evento) |
+| `codigo.entrar` | 10 | **Sin sesión**: `{codigo, nombre}` → `{token}` de cajera de ese bar |
+| `bares.codigo` | 10 | Solo admin general: `{bar_id, quitar?}` genera, cambia o quita el código |
+| `transferencias.crear` | 10 | `{bar_id, otro_bar_id, modo: ENVIAR\|PEDIR, items:[{producto_id, cantidad}], nota}` |
+| `transferencias.listar` | 10 | `{bar_id}` o `{evento_id}` (jornada actual) |
+| `transferencias.confirmar` / `.rechazar` / `.cancelar` | 10 | `{id, motivo?}`. Confirma o rechaza el otro bar (o el admin); cancela quien la inició |
+| `regalias.crear` | 10 | `{bar_id, producto_id, cantidad, medida, motivo, persona?}` |
+| `regalias.listar` / `regalias.anular` | 10 | `{bar_id}` o `{evento_id}` · `{id, motivo}` |
 | `demo.info` / `demo.activar` | demo | Solo admin general (con su cuenta): estado del modo demo y usuarios demo · activar o desactivar |
 
 ## Cómo probar la Etapa 2

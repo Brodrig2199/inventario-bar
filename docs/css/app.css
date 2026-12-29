@@ -502,3 +502,25 @@ fieldset.grupo legend small { font-weight: 400; color: var(--muted); }
 @media (max-width: 560px) { .demo-bar small { display: none; } .demo-bar select { max-width: 62vw; } }
 .demo-card-head { display: flex; justify-content: space-between; align-items: center; gap: 1rem; flex-wrap: wrap; }
 .demo-card-head small { display: block; color: var(--muted); margin-top: .3rem; max-width: 720px; }
+
+/* ---------- Entrar con código, transferencias y regalías ---------- */
+.login-codigo { text-align: left; margin-top: 1rem; }
+.login-codigo h2 { margin: 0 0 .6rem; font-size: 1.1rem; }
+.login-codigo .codigo-input { text-transform: uppercase; text-align: center; font-size: 1.5rem; font-weight: 700; letter-spacing: .12em; }
+.login-codigo .codigo-input::placeholder { opacity: .35; }
+.login-sep { display: flex; align-items: center; gap: .6rem; margin: 1.4rem 0 .9rem; color: var(--muted); font-size: .85rem; }
+.login-sep::before, .login-sep::after { content: ''; flex: 1; height: 1px; background: #d1d5db; }
+.btn-ancho { width: 100%; }
+.codigo-bar { display: flex; align-items: center; flex-wrap: wrap; gap: .4rem; }
+.codigo { font-size: 1.25rem; letter-spacing: .14em; font-variant-numeric: tabular-nums; margin-right: .3rem; }
+.dos-botones { display: grid; grid-template-columns: 1fr 1fr; gap: .6rem; margin: .8rem 0 1rem; }
+.trf-lista { max-height: 45vh; overflow: auto; }
+.trf-fila { display: flex; justify-content: space-between; align-items: center; gap: .8rem; padding: .45rem 0; border-bottom: 1px solid #e5e7eb; }
+.trf-fila small { display: block; color: var(--muted); }
+.trf-fila input { width: 5rem !important; text-align: center; flex: none; }
+.chips-motivo { display: flex; flex-wrap: wrap; gap: .4rem; margin-bottom: .45rem; }
+.chips-motivo .chip-sm { min-height: 36px; }
+.regalia .regalia-motivo { color: inherit; }
+.regalia.anulada strong, .regalia.anulada .regalia-motivo { text-decoration: line-through; opacity: .6; }
+.regalias-cierre { margin-bottom: .8rem; }
+.consumo-row [data-c=motivo] { grid-column: 1 / -1; }

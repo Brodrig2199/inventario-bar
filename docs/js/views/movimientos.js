@@ -5,7 +5,7 @@ import { descargarCSV } from './reportes.js';
 
 const TIPO = {
   INICIAL: 'Inventario inicial', ENTRADA: 'Compra', AJUSTE: 'Ajuste', ASIGNACION: 'Asignación', REPOSICION: 'Reposición',
-  RETIRO: 'Retiro', DEVOLUCION: 'Devolución (cierre)', REVERSO: 'Reverso (reapertura)'
+  RETIRO: 'Retiro', TRANSFERENCIA_SALIDA: 'Transferencia (sale del bar)', TRANSFERENCIA_ENTRADA: 'Transferencia (entra al bar)', DEVOLUCION: 'Devolución (cierre)', REVERSO: 'Reverso (reapertura)'
 };
 
 export function vistaMovimientos() {
@@ -39,11 +39,12 @@ export function vistaMovimientos() {
           <thead><tr><th>Fecha</th><th>Producto</th><th>Tipo</th><th class="num">Depósito</th><th>Origen → destino</th><th>Detalle</th><th>Usuario</th></tr></thead>
           <tbody>${movs.map(m => {
             const c = Number(m.cantidad);
+            const esTrf = m.tipo.startsWith('TRANSFERENCIA');
             return `<tr>
               <td class="td-main">${esc(fmtFecha(m.fecha, { conAnio: true }))}</td>
               <td data-label="Producto">${esc(m.producto_nombre)}</td>
               <td data-label="Tipo">${esc(TIPO[m.tipo] || m.tipo)}</td>
-              <td class="num ${c < 0 ? 'neg' : 'pos'}" data-label="Depósito">${c > 0 ? '+' : ''}${fmtNum(c)}${m.botella_abierta_id ? ' <small>abierta</small>' : ''}</td>
+              <td class="num ${esTrf ? '' : c < 0 ? 'neg' : 'pos'}" data-label="Depósito">${esTrf ? `${fmtNum(Math.abs(c))} <small>entre bares</small>` : `${c > 0 ? '+' : ''}${fmtNum(c)}`}${m.botella_abierta_id ? ' <small>abierta</small>' : ''}</td>
               <td data-label="Origen → destino"><small>${esc(m.origen_nombre || '')} → ${esc(m.destino_nombre || '')}</small></td>
               <td data-label="Detalle"><small>${esc(m.motivo || '')}${m.ref_id ? ` · ${esc(m.ref_id)}` : ''}</small></td>
               <td data-label="Usuario"><small>${esc(m.usuario_nombre)}</small></td>

@@ -35,13 +35,21 @@ export async function call(action, data = {}) {
     throw new ApiError('Debe iniciar sesión.', 'AUTH');
   }
 
+  // En modo demo se envía a quién se está viendo (las acciones demo.* siempre van con la cuenta real)
+  return enviar(getDemoComo() && !action.startsWith('demo.') ? { action, token, data, comoUsuario: getDemoComo() } : { action, token, data });
+}
+
+/** Acción sin sesión (solo codigo.entrar). */
+export const callPublico = (action, data = {}) => enviar({ action, data });
+
+async function enviar(cuerpo) {
+  const { action } = cuerpo;
   let res;
   try {
     res = await fetch(CFG.WEBAPP_URL, {
       method: 'POST',
       headers: { 'Content-Type': 'text/plain;charset=utf-8' },
-      // En modo demo se envía a quién se está viendo (las acciones demo.* siempre van con la cuenta real)
-      body: JSON.stringify(getDemoComo() && !action.startsWith('demo.') ? { action, token, data, comoUsuario: getDemoComo() } : { action, token, data }),
+      body: JSON.stringify(cuerpo),
       redirect: 'follow',
       cache: 'no-store'
     });
@@ -60,8 +68,9 @@ export async function call(action, data = {}) {
   if (!json.ok) {
     if (json.code === 'AUTH') {
       invalidarToken();
-      authListeners.forEach(fn => fn());
+      authListeners.forEach(fn => fn(json.error));
     }
+    if (json.code === 'BAD_ACTION') json.error = 'Esta función todavía no está en el servidor: falta publicar la versión nueva en Apps Script.';
     if ((json.code === 'DEMO_OFF' || json.code === 'DEMO_SIN_ACCESO' || json.code === 'FORBIDDEN') && getDemoComo() && action === 'auth.me') {
       setDemoComo('');
       demoListeners.forEach(fn => fn(json.error));

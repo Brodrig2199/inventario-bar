@@ -76,11 +76,14 @@ function actionEventosGet_(ctx, d) {
       const o = limpio_(b);
       o.cajeras = asigs.filter(function (a) { return a.rol === 'CAJERA' && a.bar_id === b.id; });
       o.solicitudes_pendientes = pendientes[b.id] || 0;
+      o.tiene_codigo = !!codigoDe_(b);
       const c = b.cierre_vigente_id ? Db.byId('Cierres', b.cierre_vigente_id) : null;
       o.cierre = c ? { id: c.id, total_venta: Number(c.total_venta || 0), diferencia: c.diferencia === '' ? null : Number(c.diferencia),
         cerrado_nombre: c.cerrado_nombre, cerrado_en: c.cerrado_en } : null;
       return o;
     });
+  // El código de acceso del bar solo lo ve el admin general
+  if (ctx.esAdmin) bares.forEach(function (o) { o.codigo = codigoDe_(Db.byId('Bares', o.id)); });
   const jActual = Db.byId('Jornadas', jornadaActualId_(ev));
   const out = {
     evento: limpio_(ev),
@@ -127,7 +130,7 @@ function actionEventosSave_(ctx, d) {
       Db.update('Eventos', ev, { jornada_actual_id: j1.id });
       const bares = [];
       for (let i = 1; i <= nBares; i++) {
-        bares.push({ id: nextId_('BAR'), evento_id: ev.id, nombre: 'Bar ' + i, orden: i, estado: 'ABIERTO', cierre_vigente_id: '' });
+        bares.push({ id: nextId_('BAR'), evento_id: ev.id, nombre: 'Bar ' + i, orden: i, estado: 'ABIERTO', cierre_vigente_id: '', codigo: codigoInicial_('Bar ' + i) });
       }
       Db.insertMany('Bares', bares);
       bitacora_(ctx, 'EVENTO_CREADO', 'Eventos', ev.id, { evento: rec, bares: nBares });
@@ -147,6 +150,7 @@ function actionEventosEstado_(ctx, d) {
     if (ESTADOS_EVENTO.indexOf(estado) === -1) throw new AppError('Estado no válido.', 'VALIDATION');
     if (estado === ev.estado) return limpio_(ev);
     if (estado === 'FINALIZADO') {
+      sinTransferenciasPendientes_(ev.id);
       const pendientes = Db.all('Bares').filter(function (b) {
         if (b.evento_id !== ev.id || b.estado === 'CERRADO') return false;
         const ent = entregadoBar_(b.id);
@@ -158,6 +162,7 @@ function actionEventosEstado_(ctx, d) {
       }
     }
     const antes = ev.estado;
+    if (antes === 'FINALIZADO') resolverCodigosRepetidos_(ev.id);
     if (estado === 'FINALIZADO') {
       const j = Db.byId('Jornadas', jornadaActualId_(ev));
       if (j && j.estado !== 'CERRADA') Db.update('Jornadas', j, { estado: 'CERRADA', cerrada_por: ctx.email, cerrada_en: nowStr_(), mov_hasta: seqMov_() });
@@ -193,7 +198,7 @@ function actionBaresSave_(ctx, d) {
       bitacora_(ctx, 'BAR_EDITADO', 'Bares', bar.id, { nombre: nombre, zona: zona });
     } else {
       const orden = hermanos.reduce(function (m, b) { return Math.max(m, Number(b.orden || 0)); }, 0) + 1;
-      bar = Db.insert('Bares', { id: nextId_('BAR'), evento_id: ev.id, nombre: nombre, orden: orden, estado: 'ABIERTO', cierre_vigente_id: '', zona: zona });
+      bar = Db.insert('Bares', { id: nextId_('BAR'), evento_id: ev.id, nombre: nombre, orden: orden, estado: 'ABIERTO', cierre_vigente_id: '', zona: zona, codigo: codigoInicial_(nombre) });
       bitacora_(ctx, 'BAR_CREADO', 'Bares', bar.id, { evento: ev.id, nombre: nombre });
     }
     cambioPermisos_(ev.id);
@@ -208,7 +213,9 @@ function actionBaresDelete_(ctx, d) {
     const bar = Db.byId('Bares', d.id);
     if (!bar) throw new AppError('Bar no encontrado.', 'NOT_FOUND');
     const usado = Db.all('Movimientos').some(function (m) { return m.bar_id === bar.id; }) ||
-      Db.all('Solicitudes').some(function (s) { return s.bar_id === bar.id; });
+      Db.all('Solicitudes').some(function (s) { return s.bar_id === bar.id; }) ||
+      Db.all('Transferencias').some(function (t) { return t.bar_origen_id === bar.id || t.bar_destino_id === bar.id; }) ||
+      Db.all('Regalias').some(function (r) { return r.bar_id === bar.id; });
     if (usado) throw new AppError('No se puede eliminar: el bar ya tiene inventario o solicitudes registradas.', 'VALIDATION');
     const now = nowStr_();
     Db.all('Asignaciones').forEach(function (a) {

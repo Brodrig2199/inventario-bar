@@ -1,4 +1,4 @@
-// Login con Google Identity Services.
+// Login con Google Identity Services o con el código de un bar (token "bar.…" firmado por el backend).
 // El ID token (JWT) se envía al backend en cada petición; aquí solo se lee su vencimiento.
 
 const CFG = window.APP_CONFIG;
@@ -29,7 +29,24 @@ function guardar(jwt) {
   try { jwt ? localStorage.setItem(KEY, jwt) : localStorage.removeItem(KEY); } catch { /* modo privado */ }
 }
 
+const esDeBar = t => !!t && t.startsWith('bar.');
+/** ¿La sesión actual es de un bar (entró con código)? */
+export const esSesionBar = () => esDeBar(token);
+
+/** Carga la sesión guardada en este dispositivo (si sigue vigente). */
+export function cargarSesion() {
+  try { const t = localStorage.getItem(KEY); if (vigente(t)) token = t; } catch { /* sin almacenamiento */ }
+}
+
+/** Empieza una sesión con el token que devuelve codigo.entrar. */
+export function iniciarSesionBar(jwt) {
+  guardar(jwt);
+  try { google.accounts.id.cancel(); } catch { /* sin GIS */ }
+  listeners.forEach(fn => fn(jwt));
+}
+
 function onCredential(resp) {
+  if (esSesionBar()) return; // Google no reemplaza una sesión abierta con código
   guardar(resp.credential);
   pendientes.forEach(r => r(resp.credential));
   pendientes = [];
@@ -39,8 +56,6 @@ function onCredential(resp) {
 /** Espera a que cargue la librería de Google y la inicializa. */
 export function initAuth() {
   if (initPromise) return initPromise;
-  try { const t = localStorage.getItem(KEY); if (vigente(t)) token = t; } catch { /* sin almacenamiento */ }
-
   initPromise = new Promise((resolve, reject) => {
     const inicio = Date.now();
     (function esperar() {
@@ -55,6 +70,7 @@ export function initAuth() {
         });
         resolve();
       } else if (Date.now() - inicio > 15000) {
+        initPromise = null; // permite reintentar
         reject(new Error('No se pudo cargar el inicio de sesión de Google. Revise su conexión.'));
       } else {
         setTimeout(esperar, 100);
@@ -95,7 +111,8 @@ export function renovarSilencioso(timeoutMs = 8000) {
 export async function ensureToken() {
   const t = getToken();
   if (t) return t;
-  await initAuth();
+  if (esSesionBar()) return null; // vencida: hay que escribir el código otra vez
+  try { await initAuth(); } catch { return null; }
   return renovarSilencioso();
 }
 

@@ -4,6 +4,8 @@ import { call } from '../api.js';
 import { $, $$, esc, render, toast, fmtFecha, fmtNum, fmtFrac, fmtMoney, badge, modal, sonidoActivo, setSonido, beep, hace, tituloContador } from '../ui.js';
 import { verEntregado } from './entregado.js';
 import { tarjetaJornadas } from './jornadas.js';
+import { tarjetaTransferencia, accionesTransferencia, avisarTransferencias } from './transferencias.js';
+import { listaRegalias } from './regalias.js';
 
 const ESTADO_TXT = { DESPACHADA: 'Despachada', RECHAZADA: 'Rechazada', CANCELADA: 'Cancelada' };
 
@@ -34,6 +36,10 @@ export function vistaEvento(state, ev) {
         <summary><strong>Atendidas recientes</strong></summary>
         <div id="atendidas"></div>
       </details>
+
+      <div id="trf-pend"></div>
+      <details class="card" id="trf-box" hidden><summary><strong>🔁 Transferencias entre bares <span id="trf-n"></span></strong></summary><div id="trf-hechas"></div></details>
+      <details class="card" id="reg-box" hidden><summary><strong>🎁 Regalías dadas <span id="reg-n"></span></strong></summary><div id="reg-lista" class="list"></div></details>
 
       <h2>Bares</h2>
       <div class="grid-bares grid-bares-lg" id="bares"><div class="tabla-vacia">Cargando…</div></div>
@@ -186,6 +192,31 @@ export function vistaEvento(state, ev) {
     e.target.classList.toggle('invalido', Number(e.target.value) > dep);
   });
 
+  /* ---------- Transferencias y regalías ---------- */
+  async function cargarTransferencias() {
+    try {
+      const r = await call('transferencias.listar', { evento_id: ev.id });
+      if (!$('#trf-box')) return;
+      avisarTransferencias(r.pendientes);
+      $('#trf-pend').innerHTML = r.pendientes.length ? `<h2>Transferencias por confirmar <span class="contador on">${r.pendientes.length}</span></h2>
+        <p class="muted" style="margin-top:-.4rem">Las confirma el otro bar. Usted también puede hacerlo si hace falta.</p>
+        <div class="sol-cola">${r.pendientes.map(t => tarjetaTransferencia(t, r.serverTime)).join('')}</div>` : '';
+      $('#trf-box').hidden = false;
+      $('#trf-n').textContent = `(${r.atendidas.filter(t => t.estado === 'RECIBIDA').length})`;
+      $('#trf-hechas').innerHTML = r.atendidas.map(t => tarjetaTransferencia(t, r.serverTime)).join('') || '<p class="muted">Todavía no hay.</p>';
+    } catch { /* servidor sin esta función o sin conexión: se reintenta */ }
+  }
+  async function cargarRegalias() {
+    try {
+      const r = await call('regalias.listar', { evento_id: ev.id });
+      if (!$('#reg-box')) return;
+      $('#reg-box').hidden = false;
+      $('#reg-n').textContent = `(${r.activas})`;
+      $('#reg-lista').innerHTML = listaRegalias(r.regalias, { conBar: true }) || '<p class="muted">Todavía no hay.</p>';
+    } catch { /* igual que arriba */ }
+  }
+  accionesTransferencia($('#trf-pend'), () => { cargarTransferencias(); });
+
   /* ---------- Bares ---------- */
   async function cargarBares() {
     try {
@@ -194,7 +225,7 @@ export function vistaEvento(state, ev) {
         <div class="bar-card">
           <div class="bar-card-head"><strong>${esc(b.nombre)}</strong>${badge(b.estado)}</div>
           <small class="muted">Cajeras</small>
-          <div class="personas">${b.cajeras.map(c => `<span class="persona"><span><strong>${esc(c.nombre || c.email)}</strong>${c.nombre ? `<small>${esc(c.email)}</small>` : ''}</span></span>`).join('') || '<span class="muted">Sin cajeras.</span>'}</div>
+          <div class="personas">${b.cajeras.map(c => `<span class="persona"><span><strong>${esc(c.nombre || c.email)}</strong>${c.nombre ? `<small>${esc(c.email)}</small>` : ''}</span></span>`).join('') || `<span class="muted">${b.tiene_codigo ? 'Entran con el código del bar.' : 'Sin cajeras.'}</span>`}</div>
           ${b.cierre ? `<div class="bar-cierre">Venta <strong>${fmtMoney(b.cierre.total_venta)}</strong>${b.cierre.diferencia !== null ? ` · <span class="${b.cierre.diferencia < 0 ? 'neg' : b.cierre.diferencia > 0 ? 'pos' : ''}">dif. ${fmtMoney(b.cierre.diferencia)}</span>` : ''}<small>Cerró ${esc(b.cierre.cerrado_nombre)} · ${esc(fmtFecha(b.cierre.cerrado_en))}</small></div>` : ''}
           <div class="bar-acciones">
             <button class="btn btn-sm" data-entregado="${esc(b.id)}" data-nombre="${esc(b.nombre)}">Lo entregado</button>
@@ -214,9 +245,12 @@ export function vistaEvento(state, ev) {
 
   cargarSolicitudes();
   cargarBares();
+  cargarTransferencias();
+  cargarRegalias();
   return {
     refresh: c => {
       if (c.includes(ev.id) || c.includes('global')) cargarSolicitudes();
+      if (c.includes(ev.id)) { cargarTransferencias(); cargarRegalias(); }
       if (c.includes(ev.id) || c.includes('permisos')) { cargarBares(); jor.recargar(); }
     },
     salir: () => tituloContador(0)

@@ -2,6 +2,7 @@
 import { call } from '../api.js';
 import { $, esc, render, toast, fmtFecha, fmtNum, badge, modal, isModalOpen, confirmar, hace, borrador, beep, sonidoActivo, setSonido } from '../ui.js';
 import { verEntregado } from './entregado.js';
+import { avisarTransferencias } from './transferencias.js';
 
 const ESTADO_TXT = { PENDIENTE: 'Pendiente', DESPACHADA: 'Despachada', RECHAZADA: 'Rechazada', CANCELADA: 'Cancelada' };
 
@@ -68,6 +69,12 @@ export function vistaBar(state, ev, bar) {
         <a class="accion" href="#/bar/${esc(bar.id)}/solicitudes">
           <span>🕒</span><strong>Mis solicitudes <b class="contador" id="pend" hidden></b></strong><small id="ult">Estado de lo que pidió</small>
         </a>
+        <a class="accion" href="#/bar/${esc(bar.id)}/transferencias">
+          <span>🔁</span><strong>Transferir entre bares <b class="contador" id="trf" hidden></b></strong><small id="trf-txt">Pedir o enviar producto a otro bar</small>
+        </a>
+        <a class="accion" href="#/bar/${esc(bar.id)}/regalias">
+          <span>🎁</span><strong>Dar regalía</strong><small>Registrar una cortesía con su motivo</small>
+        </a>
         <button class="accion" id="entregado">
           <span>📦</span><strong>Lo entregado</strong><small>Inventario recibido en este bar</small>
         </button>
@@ -90,8 +97,21 @@ export function vistaBar(state, ev, bar) {
       $('#ult').textContent = n ? `${n} pendiente(s)` : ult ? `Última: ${ESTADO_TXT[ult.estado].toLowerCase()} ${hace(ult.atendido_en, r.serverTime)}` : 'Estado de lo que pidió';
     } catch { /* se reintenta en el próximo ciclo */ }
   }
+  async function cargarTransferencias() {
+    try {
+      const r = await call('transferencias.listar', { bar_id: bar.id });
+      const c = $('#trf');
+      if (!c) return;
+      avisarTransferencias(r.pendientes);
+      const n = r.pendientes.filter(t => t.puedeConfirmar).length;
+      c.hidden = !n;
+      c.textContent = n;
+      $('#trf-txt').textContent = n ? `${n} por confirmar` : r.pendientes.length ? `${r.pendientes.length} esperando al otro bar` : 'Pedir o enviar producto a otro bar';
+    } catch { /* se reintenta en el próximo ciclo */ }
+  }
   cargar();
-  return { refresh: c => { if (c.includes(ev.id)) cargar(); } };
+  cargarTransferencias();
+  return { refresh: c => { if (c.includes(ev.id)) { cargar(); cargarTransferencias(); } } };
 }
 
 /* ======================= Pedir suministros ======================= */

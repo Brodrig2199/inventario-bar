@@ -143,15 +143,15 @@ function informeBar_(d, bar, j) {
   const lineas = d.detalle.filter(function (x) { return x.cierre_id === c.id; }).sort(function (a, b) { return ordenProd_(d.prods)(a.producto_id, b.producto_id); });
   blocks.push({
     t: 'tabla', titulo: 'Inventario y venta',
-    enc: ['Producto', 'Tamaño', 'Inicial', 'Reposición', 'Total en bar', 'Devuelto', 'Merma', 'Cortesías / cuentas', 'Vendido', 'Tragos / paquetes', 'Precio', 'Total'],
+    enc: ['Producto', 'Tamaño', 'Inicial', 'Reposición', 'Transferencias', 'Total en bar', 'Devuelto', 'Merma', 'Cortesías / cuentas', 'Vendido', 'Tragos / paquetes', 'Precio', 'Total'],
     filas: lineas.map(function (l) {
       const p = d.prods[l.producto_id] || {};
       const vendTxt = l.tipo === 'BOTELLA' ? (n_(l.botellas_completas) ? n_(l.botellas_completas) + ' bot. + ' : '') + n_(l.tragos_vendidos) + ' tragos'
         : n_(l.unidades_por_venta) > 1 ? n_(l.paquetes_vendidos) + ' paq. de ' + n_(l.unidades_por_venta) : '';
-      return [p.nombre || l.producto_id, tamano_(p), l.tipo === 'SERVICIO' ? '' : n_(l.entregado_inicial), l.tipo === 'SERVICIO' ? '' : n_(l.entregado_reposicion),
+      return [p.nombre || l.producto_id, tamano_(p), l.tipo === 'SERVICIO' ? '' : n_(l.entregado_inicial), l.tipo === 'SERVICIO' ? '' : n_(l.entregado_reposicion), l.tipo === 'SERVICIO' ? '' : n_(l.entregado_transferencia),
         l.tipo === 'SERVICIO' ? '' : n_(l.entregado_total), l.tipo === 'SERVICIO' ? '' : n_(l.dev_total), n_(l.merma), n_(l.cortesias), n_(l.vendido), vendTxt, n_(l.precio_aplicado), n_(l.monto)];
     }),
-    fmt: { 2: 'num', 3: 'num', 4: 'num', 5: 'num', 6: 'num', 7: 'num', 8: 'num', 10: 'money', 11: 'money' }, totales: [11]
+    fmt: { 2: 'num', 3: 'num', 4: 'num', 5: 'num', 6: 'num', 7: 'num', 8: 'num', 9: 'num', 11: 'money', 12: 'money' }, totales: [12]
   });
   blocks.push({
     t: 'kv', titulo: 'Venta', pares: [
@@ -171,10 +171,10 @@ function informeBar_(d, bar, j) {
   if (cons.length) {
     blocks.push({ t: 'espacio' });
     blocks.push({
-      t: 'tabla', titulo: 'Cuentas y regalías de este bar', enc: ['Persona / cuenta', 'Tipo', 'Producto', 'Cantidad', 'Medida', 'Valor'],
+      t: 'tabla', titulo: 'Cuentas y regalías de este bar', enc: ['Persona / cuenta', 'Tipo', 'Producto', 'Cantidad', 'Medida', 'Valor', 'Motivo'],
       filas: cons.map(function (x) {
         return [x.persona, TIPO_CONSUMO_TXT[x.tipo] || x.tipo, (d.prods[x.producto_id] || {}).nombre || x.producto_id, n_(x.cantidad),
-          x.medida === 'TRAGO' ? 'tragos' : x.medida === 'BOTELLA' ? 'botellas' : 'unidades', n_(x.valor)];
+          x.medida === 'TRAGO' ? 'tragos' : x.medida === 'BOTELLA' ? 'botellas' : 'unidades', n_(x.valor), x.motivo || ''];
       }),
       fmt: { 3: 'num', 5: 'money' }, totales: [5]
     });
@@ -306,10 +306,10 @@ function informeCuentas_(d) {
   const bn = {};
   d.bares.forEach(function (b) { bn[b.id] = b.nombre; });
   blocks.push({
-    t: 'tabla', titulo: 'Detalle', enc: ['Persona / cuenta', 'Tipo', 'Jornada', 'Bar', 'Producto', 'Cantidad', 'Medida', 'Precio', 'Valor'],
+    t: 'tabla', titulo: 'Detalle', enc: ['Persona / cuenta', 'Tipo', 'Jornada', 'Bar', 'Producto', 'Cantidad', 'Medida', 'Precio', 'Valor', 'Motivo'],
     filas: d.consumos.slice().sort(function (a, b) { return String(a.persona).localeCompare(String(b.persona), 'es'); }).map(function (x) {
       return [x.persona, TIPO_CONSUMO_TXT[x.tipo] || x.tipo, jn[x.jornada_id] || '', bn[x.bar_id] || '', (d.prods[x.producto_id] || {}).nombre || x.producto_id,
-        n_(x.cantidad), x.medida === 'TRAGO' ? 'tragos' : x.medida === 'BOTELLA' ? 'botellas' : 'unidades', n_(x.precio_unitario), n_(x.valor)];
+        n_(x.cantidad), x.medida === 'TRAGO' ? 'tragos' : x.medida === 'BOTELLA' ? 'botellas' : 'unidades', n_(x.precio_unitario), n_(x.valor), x.motivo || ''];
     }),
     fmt: { 5: 'num', 7: 'money', 8: 'money' }, totales: [8]
   });

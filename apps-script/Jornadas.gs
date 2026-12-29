@@ -125,6 +125,8 @@ function actionJornadasAvanzar_(ctx, d) {
     const pend = Db.all('Solicitudes').filter(function (s) { return s.evento_id === ev.id && s.estado === 'PENDIENTE'; }).length;
     if (pend) throw new AppError('Hay ' + pend + ' solicitud(es) pendiente(s). Despáchelas o rechácelas primero.', 'VALIDATION');
 
+    sinTransferenciasPendientes_(ev.id);
+
     const now = nowStr_();
     Db.update('Jornadas', actual, { estado: 'CERRADA', cerrada_por: ctx.email, cerrada_en: now, mov_hasta: seqMov_() });
     const nueva = crearJornada_(ev, { nombre: d.nombre, fecha: d.fecha || actual.fecha, turno: d.turno === undefined ? '' : d.turno }, ctx, 'ABIERTA');

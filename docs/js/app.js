@@ -1,5 +1,5 @@
 // Arranque, sesión y router por hash.
-import { initAuth, getToken, onLogin, logout } from './auth.js';
+import { cargarSesion, getToken, onLogin, logout } from './auth.js';
 import { call, onAuthRequired, getDemoComo, setDemoComo, onDemoInvalido } from './api.js';
 import { startPolling, stopPolling, onCambio } from './poll.js';
 import { $, esc, render, loading, toast } from './ui.js';
@@ -7,6 +7,8 @@ import { vistaLogin, vistaSinAcceso, vistaError, vistaSelector, contextosDe } fr
 import { vistaAdmin } from './views/admin.js';
 import { vistaEvento } from './views/evento.js';
 import { vistaBar, vistaPedir, vistaMisSolicitudes } from './views/cajera.js';
+import { vistaTransferencias } from './views/transferencias.js';
+import { vistaRegalias } from './views/regalias.js';
 import { vistaProductos } from './views/productos.js';
 import { vistaDeposito } from './views/deposito.js';
 import { vistaEventos, vistaEventoAdmin } from './views/eventos.js';
@@ -65,6 +67,14 @@ const RUTAS = [
   {
     re: /^#\/bar\/([\w-]+)\/solicitudes$/, ok: ([id]) => !!barDeCajera(id),
     fn: ([id]) => { const x = barDeCajera(id); return vistaMisSolicitudes(state, x.ev, x.bar); }
+  },
+  {
+    re: /^#\/bar\/([\w-]+)\/transferencias$/, ok: ([id]) => !!barDeCajera(id),
+    fn: ([id]) => { const x = barDeCajera(id); return vistaTransferencias(state, x.ev, x.bar); }
+  },
+  {
+    re: /^#\/bar\/([\w-]+)\/regalias$/, ok: ([id]) => !!barDeCajera(id),
+    fn: ([id]) => { const x = barDeCajera(id); return vistaRegalias(state, x.ev, x.bar); }
   }
 ];
 
@@ -102,7 +112,7 @@ function mostrarTopbar(me) {
   $('#topbar').hidden = false;
   $('#brand-name').textContent = me.empresa || CFG.NOMBRE_APP;
   $('#user-name').textContent = me.nombre;
-  $('#user-email').textContent = me.email;
+  $('#user-email').textContent = me.porCodigo ? 'Entró con código de bar' : me.email;
   const foto = $('#user-photo');
   foto.hidden = !me.foto;
   if (me.foto) foto.src = me.foto; else foto.removeAttribute('src');
@@ -206,12 +216,12 @@ onCambio(cambios => {
   state.vista?.refresh?.(cambios);
 });
 
-onAuthRequired(() => {
+onAuthRequired(msg => {
   if (!state.me) return;
   stopPolling();
   $('#topbar').hidden = true;
   state.me = null;
-  vistaLogin('Su sesión expiró. Vuelva a iniciar sesión para continuar.');
+  vistaLogin(msg || 'Su sesión expiró. Vuelva a iniciar sesión para continuar.');
 });
 
 /* ---------- Menú de usuario ---------- */
@@ -239,11 +249,7 @@ async function boot() {
       <p>Edite <code>config.js</code> y complete <code>WEBAPP_URL</code> y <code>CLIENT_ID</code>.
       Vea el README para los pasos.</p></div>`);
   }
-  try {
-    await initAuth();
-  } catch (e) {
-    return vistaError(e.message, boot);
-  }
+  cargarSesion();
   onLogin(() => { if (!state.me) entrar(); });
   if (getToken()) entrar();
   else vistaLogin();

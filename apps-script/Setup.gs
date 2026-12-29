@@ -78,6 +78,9 @@ function setup() {
     }
   });
 
+  // Los bares de eventos en curso que no tienen código de acceso reciben uno
+  withLock_(function () { completarCodigos_(); });
+
   // Etapa 8: los eventos anteriores pasan a tener "Jornada 1"
   Db.flush();
   Db.all('Eventos').forEach(function (ev) { if (!ev.jornada_actual_id) jornadaActualId_(ev); });
@@ -158,8 +161,8 @@ function seedDatosPrueba() {
     // --- Evento, bares y personal ---
     const ev = { id: nextId_('EV'), nombre: 'Evento de Prueba', tipo_actividad: 'Boda', fecha: todayStr_(), lugar: 'Salón de prueba', estado: 'ACTIVO', creado_por: owner, creado_en: now };
     Db.insert('Eventos', ev);
-    const bar1 = { id: nextId_('BAR'), evento_id: ev.id, nombre: 'Bar 1', orden: 1, estado: 'ABIERTO', cierre_vigente_id: '' };
-    const bar2 = { id: nextId_('BAR'), evento_id: ev.id, nombre: 'Bar 2', orden: 2, estado: 'ABIERTO', cierre_vigente_id: '' };
+    const bar1 = { id: nextId_('BAR'), evento_id: ev.id, nombre: 'Bar 1', orden: 1, estado: 'ABIERTO', cierre_vigente_id: '', codigo: codigoInicial_('Bar 1') };
+    const bar2 = { id: nextId_('BAR'), evento_id: ev.id, nombre: 'Bar 2', orden: 2, estado: 'ABIERTO', cierre_vigente_id: '', codigo: codigoInicial_('Bar 2') };
     Db.insertMany('Bares', [bar1, bar2]);
 
     const asig = function (barId, email, rol) {

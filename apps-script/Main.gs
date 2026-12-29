@@ -59,6 +59,16 @@ function routes_() {
   // Etapa 9
   'informes.generar': actionInformesGenerar_,
   'informes.list': actionInformesList_,
+  // Acceso con código, transferencias entre bares y regalías
+  'bares.codigo': actionBaresCodigo_,
+  'transferencias.crear': actionTransferenciasCrear_,
+  'transferencias.listar': actionTransferenciasListar_,
+  'transferencias.confirmar': actionTransferenciasConfirmar_,
+  'transferencias.rechazar': actionTransferenciasRechazar_,
+  'transferencias.cancelar': actionTransferenciasCancelar_,
+  'regalias.crear': actionRegaliasCrear_,
+  'regalias.listar': actionRegaliasListar_,
+  'regalias.anular': actionRegaliasAnular_,
   // Modo demo
   'demo.info': actionDemoInfo_,
   'demo.activar': actionDemoActivar_
@@ -75,17 +85,20 @@ function doPost(e) {
     } catch (err) {
       throw new AppError('Petición mal formada.', 'BAD_REQUEST');
     }
+    // Única acción sin sesión: cambia el código de un bar por una sesión de cajera de ese bar
+    if (req.action === 'codigo.entrar') return responder_({ ok: true, data: actionCodigoEntrar_(req.data || {}) });
     const routes = routes_();
     const handler = Object.prototype.hasOwnProperty.call(routes, req.action) ? routes[req.action] : null;
     if (!handler) throw new AppError('Acción desconocida: ' + req.action, 'BAD_ACTION');
 
-    const identReal = verifyIdToken_(req.token);
+    const identReal = esTokenCodigo_(req.token) ? verificarTokenCodigo_(req.token) : verifyIdToken_(req.token);
     const ctxReal = buildContext_(identReal);
     // Modo demo: el admin general puede "ver como" un usuario ficticio @demo.local
     const ef = req.comoUsuario ? contextoEfectivo_(ctxReal, req) : { ctx: ctxReal, ident: null };
     const ctx = ef.ctx;
     const ident = ef.ident || identReal;
     if (!tieneAcceso_(ctx)) {
+      if (identReal.codigoBar) throw new AppError('El evento de este bar ya finalizó.', 'NO_ACCESS');
       throw new AppError(ctx.demo
         ? 'El usuario demo ' + ctx.email + ' no tiene asignaciones. Ejecute "Preparar demo" o asígnelo a un evento.'
         : 'El correo ' + ctx.email + ' no tiene una asignación activa. Pida acceso al administrador.', ctx.demo ? 'DEMO_SIN_ACCESO' : 'NO_ACCESS');
@@ -99,6 +112,10 @@ function doPost(e) {
       out = { ok: false, error: 'Error interno: ' + (err && err.message ? err.message : err), code: 'INTERNAL' };
     }
   }
+  return responder_(out);
+}
+
+function responder_(out) {
   return ContentService.createTextOutput(JSON.stringify(out)).setMimeType(ContentService.MimeType.JSON);
 }
 
@@ -112,12 +129,13 @@ function doGet() {
 
 /** Perfil del usuario, sus roles y los eventos/bares que puede ver. */
 function actionMe_(ctx, data, ident) {
-  touchUsuario_(ident);
+  if (!ident.codigoBar) touchUsuario_(ident); // las sesiones con código no son correos: no van a Usuarios
   return {
     email: ctx.email,
     nombre: ctx.nombre,
     foto: ctx.foto,
     esAdmin: ctx.esAdmin,
+    porCodigo: !!ident.codigoBar,
     eventos: ctx.eventos,
     // Modo demo: si se está "viendo como" alguien, o si el admin real puede activarlo
     demo: ctx.demo ? { como: ctx.demo.como, real: ctx.demo.real, realNombre: ctx.demo.realNombre, activo: true }

@@ -8,7 +8,7 @@
 
 /**
  * Lo entregado a un bar, por producto_id:
- * { inicial, reposicion, retiro, cerradas, abiertas:[{id,fraccion}], abiertas_equiv, total }
+ * { inicial, reposicion, retiro, transferido (recibido − enviado a otros bares), cerradas, abiertas:[{id,fraccion}], abiertas_equiv, total }
  * (cantidades en unidades o botellas equivalentes; los movimientos guardan el efecto sobre el depósito,
  *  por eso se invierte el signo).
  */
@@ -20,7 +20,7 @@ function entregadoBar_(barId, jornadaId) {
     jornadaId = ev ? jornadaActualId_(ev) : '';
   }
   const get = function (pid) {
-    return out[pid] = out[pid] || { inicial: 0, reposicion: 0, retiro: 0, cerradas: 0, abiertas: [], abiertas_equiv: 0, total: 0 };
+    return out[pid] = out[pid] || { inicial: 0, reposicion: 0, retiro: 0, transferido: 0, cerradas: 0, abiertas: [], abiertas_equiv: 0, total: 0 };
   };
   Db.all('Movimientos').forEach(function (m) {
     if (m.bar_id !== barId || TIPOS_ENTREGA.indexOf(m.tipo) === -1 || m.jornada_id !== jornadaId) return;
@@ -29,6 +29,7 @@ function entregadoBar_(barId, jornadaId) {
     if (m.tipo === 'ASIGNACION') e.inicial += cant;
     if (m.tipo === 'REPOSICION') e.reposicion += cant;
     if (m.tipo === 'RETIRO') e.retiro += -cant;
+    if (m.tipo === 'TRANSFERENCIA_ENTRADA' || m.tipo === 'TRANSFERENCIA_SALIDA') e.transferido += cant;
     e.cerradas += -Number(m.cerradas || 0);
     e.total += cant;
   });
@@ -39,7 +40,7 @@ function entregadoBar_(barId, jornadaId) {
   });
   Object.keys(out).forEach(function (pid) {
     const e = out[pid];
-    ['inicial', 'reposicion', 'retiro', 'cerradas', 'total'].forEach(function (k) { e[k] = round4_(e[k]); });
+    ['inicial', 'reposicion', 'retiro', 'transferido', 'cerradas', 'total'].forEach(function (k) { e[k] = round4_(e[k]); });
     e.abiertas_equiv = round4_(e.abiertas.reduce(function (s, b) { return s + b.fraccion; }, 0));
   });
   return out;
@@ -64,7 +65,7 @@ function barOperable_(barId) {
 function moverInventarioBar_(ctx, opts) {
   const salida = opts.tipo !== 'RETIRO'; // sale del depósito hacia el bar
   const bar = opts.bar;
-  const ent = salida ? null : entregadoBar_(bar.id);
+  const maxRetiro = salida ? null : maximoSalidaBar_(bar.id, jornadaActualId_(opts.ev), true);
   const vistos = {};
   const movs = [];
 
@@ -77,8 +78,8 @@ function moverInventarioBar_(ctx, opts) {
     vistos[p.id] = true;
     if (salida && !isTrue_(p.activo)) throw new AppError(p.nombre + ' está desactivado.', 'VALIDATION');
     if (!salida) {
-      const disp = ent[p.id] ? ent[p.id].cerradas : 0;
-      if (c > disp) throw new AppError('No se puede retirar ' + c + ' de ' + p.nombre + ': el bar solo recibió ' + disp + (p.tipo === 'BOTELLA' ? ' cerradas.' : '.'), 'VALIDATION');
+      const disp = maxRetiro[p.id] || 0;
+      if (c > disp) throw new AppError('No se puede retirar ' + c + ' de ' + p.nombre + ': el bar tiene como máximo ' + disp + (p.tipo === 'BOTELLA' ? ' cerradas.' : '.'), 'VALIDATION');
     }
     movs.push({
       tipo: opts.tipo, producto_id: p.id, cerradas: salida ? -c : c,
@@ -152,7 +153,7 @@ function actionInventarioBar_(ctx, d) {
       id: pid, nombre: p.nombre, tipo: p.tipo, unidad: p.unidad, presentacion: p.presentacion,
       tragos_por_botella: p.tragos_por_botella
     }, ent[pid]);
-  }).filter(function (p) { return p.total !== 0 || p.inicial !== 0 || p.reposicion !== 0; })
+  }).filter(function (p) { return p.total !== 0 || p.inicial !== 0 || p.reposicion !== 0 || p.transferido !== 0; })
     .sort(function (a, b) { return String(a.tipo).localeCompare(b.tipo) || String(a.nombre).localeCompare(String(b.nombre), 'es'); });
 
   // Historial agrupado por operación (ref_id)

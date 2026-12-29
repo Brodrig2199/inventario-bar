@@ -66,7 +66,7 @@ function buildContext_(ident) {
   }
 
   const email = ident.email;
-  const esAdmin = Db.all('Admins').some(function (a) {
+  const esAdmin = !ident.codigoBar && Db.all('Admins').some(function (a) {
     return normEmail_(a.email) === email && isTrue_(a.activo);
   });
 
@@ -88,6 +88,12 @@ function buildContext_(ident) {
     if (a.rol === 'ADMIN_EVENTO' && adminEventos.indexOf(a.evento_id) === -1) adminEventos.push(a.evento_id);
     if (a.rol === 'CAJERA' && a.bar_id && cajeraBares.indexOf(a.bar_id) === -1) cajeraBares.push(a.bar_id);
   });
+
+  // Sesión abierta con el código de un bar: cajera de ese bar y nada más.
+  if (ident.codigoBar) {
+    const bc = bares.find(function (b) { return b.id === ident.codigoBar; });
+    if (bc && eventoVisible(evById[bc.evento_id])) cajeraBares.push(bc.id);
+  }
 
   // Eventos que el usuario puede ver, con los bares que le corresponden.
   const lista = eventos
