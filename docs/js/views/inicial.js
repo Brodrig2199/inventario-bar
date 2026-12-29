@@ -1,10 +1,10 @@
-// Inventario inicial del evento: contar el depósito, corregir y arrancar. Solo admin general.
+// Inventario inicial de una jornada (la actual si no se indica): contar el depósito, corregir y arrancar. Solo admin general.
 import { call } from '../api.js';
 import { $, $$, esc, render, toast, fmtNum, fmtFrac, fmtCajas, fmtFecha, modal, isModalOpen, borrador } from '../ui.js';
 
-export function vistaInicial(state, eventoId) {
+export function vistaInicial(state, eventoId, jornadaId = '') {
   document.getElementById('ctx-label').textContent = 'Inventario inicial';
-  const clave = `inicial_${eventoId}`;
+  let clave = '';
   let d = null;
   let contando = false;
   render('<section class="page" id="pg"><div class="tabla-vacia">Cargando…</div></section>');
@@ -13,8 +13,9 @@ export function vistaInicial(state, eventoId) {
 
   async function cargar() {
     try {
-      d = await call('inicial.get', { evento_id: eventoId });
+      d = await call('inicial.get', { evento_id: eventoId, jornada_id: jornadaId });
       if (!pg.isConnected) return;
+      clave = `inicial_${d.jornada.id}`;
       contando = !d.bloqueo && (!d.confirmado || contando);
       contando ? pintarConteo() : pintarBalance();
     } catch (e) { pg.innerHTML = `${volver}<div class="card narrow"><p class="alert alert-err">${esc(e.message)}</p></div>`; }
@@ -29,7 +30,7 @@ export function vistaInicial(state, eventoId) {
     const valor = p => (b[p.id] && b[p.id].sistema === p.cantidad ? b[p.id].valor : p.cantidad);
     pg.innerHTML = `${volver}
       <h1>Inventario inicial</h1>
-      <p class="muted" style="margin-top:0">${esc(d.evento.nombre)} · Escriba lo que <strong>realmente hay</strong> en el depósito. Si algo no coincide, la app registra la diferencia sola.</p>
+      <p class="muted" style="margin-top:0">${esc(d.evento.nombre)} · <strong>${esc(d.jornada.nombre)}</strong> · Escriba lo que <strong>realmente hay</strong> en el depósito. Si algo no coincide, la app registra la diferencia sola.</p>
       ${d.confirmado ? `<p class="alert alert-warn">Está corrigiendo el inventario que confirmó ${esc(d.confirmado.nombre)} (${esc(fmtFecha(d.confirmado.en))}).</p>` : ''}
       ${d.productos.length ? `
       <div class="toolbar"><div class="grow"><input type="search" id="q" placeholder="Buscar producto" aria-label="Buscar producto"></div></div>
@@ -99,7 +100,7 @@ export function vistaInicial(state, eventoId) {
         <label class="field"><span>Nota (opcional)</span><input name="nota" maxlength="200"></label>`,
       submit: 'Arrancar',
       async onSubmit(x) {
-        await call('inicial.confirmar', { evento_id: eventoId, nota: x.nota, items: f.map(i => ({ producto_id: i.p.id, sistema: i.p.cantidad, cantidad: i.n })) });
+        await call('inicial.confirmar', { evento_id: eventoId, jornada_id: d.jornada.id, nota: x.nota, items: f.map(i => ({ producto_id: i.p.id, sistema: i.p.cantidad, cantidad: i.n })) });
         borrador.del(clave);
         contando = false;
         toast('Inventario inicial confirmado', 'ok');
@@ -111,10 +112,10 @@ export function vistaInicial(state, eventoId) {
   /* ---------- Cómo va: arrancó, entró, consumido, queda ---------- */
   function pintarBalance() {
     const otros = d.balance.some(p => p.otros);
-    const fin = d.evento.estado === 'FINALIZADO';
+    const fin = d.jornada.cerrada;
     pg.innerHTML = `${volver}
       <div class="page-head"><div><h1>Inventario inicial</h1>
-        <p class="muted">${esc(d.evento.nombre)} · ${d.confirmado ? `Confirmado por <strong>${esc(d.confirmado.nombre)}</strong> · ${esc(fmtFecha(d.confirmado.en))}` : 'No se confirmó un conteo: se toma lo que había en el depósito al crear el evento.'}</p></div>
+        <p class="muted">${esc(d.evento.nombre)} · <strong>${esc(d.jornada.nombre)}</strong> · ${d.confirmado ? `Confirmado por <strong>${esc(d.confirmado.nombre)}</strong> · ${esc(fmtFecha(d.confirmado.en))}` : 'No se confirmó un conteo: se toma lo que había en el depósito al abrir la jornada.'}</p></div>
         ${d.bloqueo ? '' : '<button class="btn" id="corregir">Corregir</button>'}</div>
       ${d.bloqueo ? `<p class="hint">${esc(d.bloqueo)}</p>` : ''}
       <div class="tabla-wrap">${d.balance.length ? `<table class="tabla">

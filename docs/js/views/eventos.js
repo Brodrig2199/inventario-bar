@@ -118,10 +118,6 @@ export function vistaEventoAdmin(state, eventoId) {
           </select>
         </div>
       </div>
-      <a class="list-item" href="#/inicial/${esc(ev.id)}" style="margin-bottom:1rem">
-        <div><strong>📋 Inventario inicial</strong><small>${ev.inicio_en ? `Confirmado por ${esc(ev.inicio_nombre)} · ${esc(fmtFecha(ev.inicio_en))}` : 'Cuente el depósito y arranque el evento con esas cantidades'}</small></div>
-        ${ev.inicio_en ? '<span class="badge badge-ok">Confirmado</span>' : fin() ? '' : '<span class="badge badge-warn">Sin confirmar</span>'}
-      </a>
       <div class="card jornada-card" id="jornadas"></div>
       <datalist id="usuarios-dl">${(data.usuarios || []).map(u => `<option value="${esc(u.email)}">${esc(u.nombre)}</option>`).join('')}</datalist>
 

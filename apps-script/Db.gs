@@ -17,13 +17,14 @@ const SCHEMA = {
     'cierre_consumo_id'],
   Eventos: ['id', 'nombre', 'tipo_actividad', 'fecha', 'lugar', 'estado', 'creado_por', 'creado_en', 'jornada_actual_id',
     'inicio_id', 'inicio_en', 'inicio_por', 'inicio_nombre'],
-  // Conteo del depósito con el que arranca cada evento (Eventos.inicio_id = conteo vigente)
+  // Conteo del depósito con el que arranca cada JORNADA (Jornadas.inicio_id = conteo vigente).
+  // Eventos.inicio_* solo queda para conteos hechos antes de que fueran por jornada (valen para la primera).
   InventarioInicial: ['conteo_id', 'evento_id', 'producto_id', 'producto_nombre', 'cantidad', 'abiertas_equiv', 'segun_app', 'diferencia',
-    'contado_por', 'contado_nombre', 'contado_en'],
+    'contado_por', 'contado_nombre', 'contado_en', 'jornada_id'],
   // Jornadas (día/noche) de cada evento. estado: ABIERTA (la actual) | CERRADA
   // mov_desde / mov_hasta: número del último movimiento al abrir / al cerrar (para reconstruir el depósito por jornada)
   Jornadas: ['id', 'evento_id', 'nombre', 'fecha', 'turno', 'orden', 'estado', 'abierta_por', 'abierta_en', 'cerrada_por', 'cerrada_en',
-    'mov_desde', 'mov_hasta'],
+    'mov_desde', 'mov_hasta', 'inicio_id', 'inicio_en', 'inicio_por', 'inicio_nombre'],
   Bares: ['id', 'evento_id', 'nombre', 'orden', 'estado', 'cierre_vigente_id', 'zona', 'codigo'],
   Asignaciones: ['id', 'evento_id', 'bar_id', 'email', 'rol', 'activo', 'asignado_por', 'asignado_en',
     'retirado_por', 'retirado_en'],

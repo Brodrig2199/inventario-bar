@@ -1,28 +1,46 @@
 /**
- * INVENTARIO INICIAL DEL EVENTO ("con esto arrancamos")
+ * INVENTARIO INICIAL DE CADA JORNADA ("con esto arrancamos")
  * El admin general cuenta el depósito y escribe la cantidad REAL de cada producto. El stock no se pisa: la diferencia
  * con lo que decía la app se registra como movimiento (AJUSTE con motivo, o INICIAL si el producto nunca tuvo stock).
- * La cantidad contada queda guardada en InventarioInicial y desde ahí se miden las entradas y el consumo del evento.
- * Se puede repetir para corregir mientras el evento no haya entregado nada a los bares. Los conteos anteriores quedan
- * en la hoja; Eventos.inicio_id apunta al vigente.
+ * La cantidad contada queda guardada en InventarioInicial y desde ahí se miden las entradas y el consumo de la jornada.
+ * Se puede repetir para corregir mientras la jornada no haya entregado nada a los bares. Los conteos anteriores
+ * quedan en la hoja; Jornadas.inicio_id apunta al vigente.
  */
 
+/** Conteo con el que arrancó la jornada: { id, en, nombre } o null. */
+function inicioJornada_(ev, j) {
+  if (j.inicio_id) return { id: j.inicio_id, en: j.inicio_en, nombre: j.inicio_nombre };
+  if (Number(j.orden) === 1 && ev.inicio_id) return { id: ev.inicio_id, en: ev.inicio_en, nombre: ev.inicio_nombre };
+  return null;
+}
+
+function jornadaConEntregas_(j) {
+  return Db.all('Movimientos').some(function (m) { return m.jornada_id === j.id && m.evento_id === j.evento_id; });
+}
+
+/** Jornada pedida (del evento) o la actual. */
+function jornadaInicial_(ev, jornadaId) {
+  const actual = jornadaActualId_(ev);
+  const j = Db.byId('Jornadas', jornadaId || actual);
+  if (!j || j.evento_id !== ev.id) throw new AppError('Jornada no encontrada en este evento.', 'NOT_FOUND');
+  return j;
+}
+
 /** Por qué ya no se puede contar, o '' si todavía se puede. */
-function bloqueoInicial_(ev) {
+function bloqueoInicial_(ev, j) {
   if (ev.estado === 'FINALIZADO') return 'El evento está finalizado.';
-  if (Db.all('Movimientos').some(function (m) { return m.evento_id === ev.id; })) {
-    return 'Ya se entregó producto a los bares. Las correcciones se hacen en Depósito → Ajustar.';
+  if (j.id !== jornadaActualId_(ev)) return 'Esta jornada ya está cerrada.';
+  if (jornadaConEntregas_(j)) {
+    return 'Ya se entregó producto a los bares en esta jornada. Las correcciones se hacen en Depósito → Ajustar.';
   }
   return '';
 }
 
 /** Arrancó + entró − consumido − en bares ± otros = depósito, por producto (en unidades o botellas equivalentes). */
-function balanceEvento_(ev) {
-  const jornadas = Db.all('Jornadas').filter(function (j) { return j.evento_id === ev.id; })
-    .sort(function (a, b) { return Number(a.orden) - Number(b.orden); });
+function balanceJornada_(ev, j) {
   const movs = Db.all('Movimientos');
-  const desde = ventanaJornada_(jornadas[0]).desde;
-  const hasta = ev.estado === 'FINALIZADO' ? ventanaJornada_(jornadas[jornadas.length - 1]).hasta : '';
+  const desde = ventanaJornada_(j).desde;
+  const hasta = j.estado === 'CERRADA' || ev.estado === 'FINALIZADO' ? ventanaJornada_(j).hasta : '';
   const ini = stockHasta_(movs, desde);
   const fin = stockHasta_(movs, hasta);
   const suma = function (o, pid, n) { o[pid] = round4_((o[pid] || 0) + Number(n || 0)); };
@@ -32,12 +50,12 @@ function balanceEvento_(ev) {
     if (n > desde && (hasta === '' || n <= hasta) && (m.tipo === 'INICIAL' || m.tipo === 'ENTRADA')) suma(entradas, m.producto_id, m.cantidad);
   });
   const cierres = {};
-  Db.all('Cierres').forEach(function (c) { if (c.evento_id === ev.id && c.estado === 'VIGENTE') cierres[c.id] = true; });
+  Db.all('Cierres').forEach(function (c) { if (c.evento_id === ev.id && c.jornada_id === j.id && c.estado === 'VIGENTE') cierres[c.id] = true; });
   Db.all('CierreDetalle').forEach(function (l) { if (cierres[l.cierre_id] && l.tipo !== 'SERVICIO') suma(consumido, l.producto_id, l.consumo === '' ? l.vendido : l.consumo); });
-  const jornadaId = jornadaActualId_(ev);
+  const esActual = j.id === jornadaActualId_(ev);
   Db.all('Bares').forEach(function (b) {
-    if (b.evento_id !== ev.id || b.estado === 'CERRADO') return;
-    const ent = entregadoBar_(b.id, jornadaId);
+    if (!esActual || b.evento_id !== ev.id || b.estado === 'CERRADO') return;
+    const ent = entregadoBar_(b.id, j.id);
     Object.keys(ent).forEach(function (pid) { suma(bares, pid, ent[pid].total); });
   });
   return Db.all('Productos').filter(function (p) {
@@ -50,28 +68,30 @@ function balanceEvento_(ev) {
   }).sort(function (a, b) { return String(a.tipo).localeCompare(b.tipo) || String(a.nombre).localeCompare(String(b.nombre), 'es'); });
 }
 
-/** Solo admin general. data: { evento_id } */
+/** Solo admin general. data: { evento_id, jornada_id? (vacío = la actual) } */
 function actionInicialGet_(ctx, d) {
   requireAdmin_(ctx);
   const ev = Db.byId('Eventos', d.evento_id);
   if (!ev) throw new AppError('Evento no encontrado.', 'NOT_FOUND');
-  jornadaActualId_(ev);
-  const bloqueo = bloqueoInicial_(ev);
+  const j = jornadaInicial_(ev, d.jornada_id);
+  const bloqueo = bloqueoInicial_(ev, j);
+  const conteo = inicioJornada_(ev, j);
   return {
+    jornada: { id: j.id, nombre: j.nombre, cerrada: j.estado === 'CERRADA' || ev.estado === 'FINALIZADO' },
     evento: { id: ev.id, nombre: ev.nombre, fecha: ev.fecha, estado: ev.estado },
-    confirmado: ev.inicio_id ? { id: ev.inicio_id, en: ev.inicio_en, nombre: ev.inicio_nombre } : null,
+    confirmado: conteo,
     bloqueo: bloqueo,
     productos: bloqueo ? [] : actionDepositoStock_(ctx).productos.map(function (p) {
       return { id: p.id, nombre: p.nombre, tipo: p.tipo, unidad: p.unidad, presentacion: p.presentacion, unidades_por_caja: p.unidades_por_caja,
         cantidad: p.cantidad, abiertas: p.abiertas.map(function (b) { return b.fraccion; }) };
     }),
-    balance: ev.inicio_id || bloqueo ? balanceEvento_(ev) : []
+    balance: conteo || bloqueo ? balanceJornada_(ev, j) : []
   };
 }
 
 /**
- * Guarda el conteo y arranca el evento con él. Solo admin general.
- * data: { evento_id, nota?, items: [{ producto_id, sistema (lo que mostraba la pantalla), cantidad (lo contado) }] }
+ * Guarda el conteo y arranca la jornada actual con él. Solo admin general.
+ * data: { evento_id, jornada_id?, nota?, items: [{ producto_id, sistema (lo que mostraba la pantalla), cantidad (lo contado) }] }
  * Un producto que no venga en items queda como está. Las botellas abiertas se corrigen en Depósito.
  */
 function actionInicialConfirmar_(ctx, d) {
@@ -79,11 +99,10 @@ function actionInicialConfirmar_(ctx, d) {
   return withLock_(function () {
     const ev = Db.byId('Eventos', d.evento_id);
     if (!ev) throw new AppError('Evento no encontrado.', 'NOT_FOUND');
-    if (Db.headers('Eventos').indexOf('inicio_id') === -1) throw new AppError('Falta la columna "inicio_id" en Eventos. Ejecute setup() en Apps Script.', 'CONFIG');
-    Db.sheet('InventarioInicial'); // si falta la hoja, avisar antes de mover nada
-    const bloqueo = bloqueoInicial_(ev);
+    if (Db.headers('Jornadas').indexOf('inicio_id') === -1 || Db.headers('InventarioInicial').indexOf('jornada_id') === -1) throw new AppError('Faltan columnas del inventario inicial por jornada. Ejecute setup() en Apps Script.', 'CONFIG');
+    const j = jornadaInicial_(ev, d.jornada_id);
+    const bloqueo = bloqueoInicial_(ev, j);
     if (bloqueo) throw new AppError(bloqueo, 'VALIDATION');
-    jornadaActualId_(ev);
 
     const conMovs = {};
     Db.all('Movimientos').forEach(function (m) { conMovs[m.producto_id] = true; });
@@ -107,7 +126,7 @@ function actionInicialConfirmar_(ctx, d) {
       const costo = costoUnitario_(p);
       movs.push({
         tipo: conMovs[p.id] ? 'AJUSTE' : 'INICIAL', producto_id: p.id, cerradas: dif, origen: dif > 0 ? 'CONTEO_INICIAL' : 'DEPOSITO', destino: dif > 0 ? 'DEPOSITO' : 'CONTEO_INICIAL',
-        ref_tipo: 'CONTEO_INICIAL', ref_id: id, motivo: 'Conteo inicial – ' + ev.nombre + (nota ? ' · ' + nota : ''), costo_unitario: costo === null ? '' : costo
+        ref_tipo: 'CONTEO_INICIAL', ref_id: id, motivo: 'Conteo inicial – ' + ev.nombre + ' – ' + j.nombre + (nota ? ' · ' + nota : ''), costo_unitario: costo === null ? '' : costo
       });
     });
     registrarMovimientos_(ctx, movs);
@@ -117,16 +136,12 @@ function actionInicialConfirmar_(ctx, d) {
       const a = antes[pid];
       const c = contado[pid] === undefined ? a.cantidad : contado[pid];
       return { conteo_id: id, evento_id: ev.id, producto_id: pid, producto_nombre: a.nombre, cantidad: c, abiertas_equiv: a.abiertas_equiv, segun_app: a.cantidad,
-        diferencia: c - a.cantidad, contado_por: ctx.email, contado_nombre: ctx.nombre, contado_en: now };
+        diferencia: c - a.cantidad, contado_por: ctx.email, contado_nombre: ctx.nombre, contado_en: now, jornada_id: j.id };
     }));
-    // El evento empieza a medirse aquí: lo anterior (compras previas, este ajuste) forma parte del inicial
-    const seq = seqMov_();
-    Db.all('Jornadas').forEach(function (j) {
-      if (j.evento_id === ev.id) Db.update('Jornadas', j, j.estado === 'CERRADA' ? { mov_desde: seq, mov_hasta: seq } : { mov_desde: seq });
-    });
-    const correccion = !!ev.inicio_id;
-    Db.update('Eventos', ev, { inicio_id: id, inicio_en: now, inicio_por: ctx.email, inicio_nombre: ctx.nombre });
-    bitacora_(ctx, correccion ? 'INVENTARIO_INICIAL_CORREGIDO' : 'INVENTARIO_INICIAL', 'Eventos', ev.id, { conteo: id, diferencias: movs.length, nota: nota });
+    const correccion = !!inicioJornada_(ev, j);
+    // La jornada empieza a medirse aquí: lo anterior (compras previas, este ajuste) forma parte del inicial
+    Db.update('Jornadas', j, { mov_desde: seqMov_(), inicio_id: id, inicio_en: now, inicio_por: ctx.email, inicio_nombre: ctx.nombre });
+    bitacora_(ctx, correccion ? 'INVENTARIO_INICIAL_CORREGIDO' : 'INVENTARIO_INICIAL', 'Jornadas', j.id, { evento: ev.nombre, jornada: j.nombre, conteo: id, diferencias: movs.length, nota: nota });
     bumpVersion_(ev.id);
     return { id: id, diferencias: movs.length };
   });

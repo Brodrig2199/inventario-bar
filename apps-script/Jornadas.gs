@@ -81,7 +81,15 @@ function actionJornadasList_(ctx, d) {
   return Db.all('Jornadas')
     .filter(function (j) { return j.evento_id === ev.id; })
     .sort(function (a, b) { return Number(a.orden) - Number(b.orden); })
-    .map(function (j) { const o = jornadaPublica_(j); o.actual = j.id === actual; return o; });
+    .map(function (j) {
+      const o = jornadaPublica_(j);
+      const c = inicioJornada_(ev, j);
+      o.actual = j.id === actual;
+      o.inicio_en = c ? c.en : '';
+      o.inicio_nombre = c ? c.nombre : '';
+      if (o.actual) o.con_entregas = jornadaConEntregas_(j);
+      return o;
+    });
 }
 
 /** Renombrar / cambiar fecha o turno de una jornada. Admin general. data: { id, nombre, fecha, turno } */
