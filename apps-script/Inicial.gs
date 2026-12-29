@@ -1,6 +1,6 @@
 /**
  * INVENTARIO INICIAL DE CADA JORNADA ("con esto arrancamos")
- * El admin general cuenta el depósito y escribe la cantidad REAL de cada producto. El stock no se pisa: la diferencia
+ * El admin general o el del evento cuenta el depósito y escribe la cantidad REAL de cada producto. El stock no se pisa: la diferencia
  * con lo que decía la app se registra como movimiento (AJUSTE con motivo, o INICIAL si el producto nunca tuvo stock).
  * La cantidad contada queda guardada en InventarioInicial y desde ahí se miden las entradas y el consumo de la jornada.
  * Se puede repetir para corregir mientras la jornada no haya entregado nada a los bares. Los conteos anteriores
@@ -31,7 +31,7 @@ function bloqueoInicial_(ev, j) {
   if (ev.estado === 'FINALIZADO') return 'El evento está finalizado.';
   if (j.id !== jornadaActualId_(ev)) return 'Esta jornada ya está cerrada.';
   if (jornadaConEntregas_(j)) {
-    return 'Ya se entregó producto a los bares en esta jornada. Las correcciones se hacen en Depósito → Ajustar.';
+    return 'Ya se entregó producto a los bares en esta jornada. Las correcciones las hace el administrador general en Depósito → Ajustar.';
   }
   return '';
 }
@@ -68,9 +68,9 @@ function balanceJornada_(ev, j) {
   }).sort(function (a, b) { return String(a.tipo).localeCompare(b.tipo) || String(a.nombre).localeCompare(String(b.nombre), 'es'); });
 }
 
-/** Solo admin general. data: { evento_id, jornada_id? (vacío = la actual) } */
+/** Admin general o del evento. data: { evento_id, jornada_id? (vacío = la actual) } */
 function actionInicialGet_(ctx, d) {
-  requireAdmin_(ctx);
+  requireAdminEvento_(ctx, d.evento_id);
   const ev = Db.byId('Eventos', d.evento_id);
   if (!ev) throw new AppError('Evento no encontrado.', 'NOT_FOUND');
   const j = jornadaInicial_(ev, d.jornada_id);
@@ -90,12 +90,12 @@ function actionInicialGet_(ctx, d) {
 }
 
 /**
- * Guarda el conteo y arranca la jornada actual con él. Solo admin general.
+ * Guarda el conteo y arranca la jornada actual con él. Admin general o del evento.
  * data: { evento_id, jornada_id?, nota?, items: [{ producto_id, sistema (lo que mostraba la pantalla), cantidad (lo contado) }] }
  * Un producto que no venga en items queda como está. Las botellas abiertas se corrigen en Depósito.
  */
 function actionInicialConfirmar_(ctx, d) {
-  requireAdmin_(ctx);
+  requireAdminEvento_(ctx, d.evento_id);
   return withLock_(function () {
     const ev = Db.byId('Eventos', d.evento_id);
     if (!ev) throw new AppError('Evento no encontrado.', 'NOT_FOUND');

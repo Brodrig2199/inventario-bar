@@ -58,7 +58,7 @@ No hace falta un correo por bar. En *Eventos → (evento)*, cada bar muestra su 
 
 En la tarjeta *Jornada actual* del evento, botón *Poner inventario inicial* (al abrir una jornada nueva se llega directo). Antes de entregar producto a los bares: la pantalla muestra lo que la app dice que hay, usted escribe lo que **realmente hay** y toca *Arrancar con este inventario*. La diferencia se registra sola como ajuste con motivo.
 
-- Solo el administrador general. Se puede corregir mientras no se haya entregado nada a los bares en esa jornada; después se usa *Depósito → Ajustar*.
+- Lo ponen el administrador general y el administrador del evento (solo en sus eventos). Se puede corregir mientras no se haya entregado nada a los bares en esa jornada; después se usa *Depósito → Ajustar*.
 - La misma pantalla muestra luego con cuánto arrancó, cuánto entró, cuánto se consumió y cuánto queda. El informe *Inventario general del depósito* usa el mismo punto de partida.
 - Es opcional: sin conteo, se toma lo que había en el depósito al abrir la jornada.
 - En *Ver todas las jornadas*, el enlace *Inventario* muestra el de cada jornada anterior.
@@ -260,8 +260,8 @@ Respuesta: `{ "ok": true, "data": … }` o `{ "ok": false, "error": "mensaje", "
 | `transferencias.confirmar` / `.rechazar` / `.cancelar` | 10 | `{id, motivo?}`. Confirma o rechaza el otro bar (o el admin); cancela quien la inició |
 | `regalias.crear` | 10 | `{bar_id, producto_id, cantidad, medida, motivo, persona?}` |
 | `regalias.listar` / `regalias.anular` | 10 | `{bar_id}` o `{evento_id}` · `{id, motivo}` |
-| `inicial.get` | 10 | Solo admin general: `{evento_id, jornada_id?}` → productos para contar y balance de la jornada (la actual si no se indica) |
-| `inicial.confirmar` | 10 | Solo admin general: `{evento_id, jornada_id?, nota?, items:[{producto_id, sistema, cantidad}]}` |
+| `inicial.get` | 10 | Admin general o del evento: `{evento_id, jornada_id?}` → productos para contar y balance de la jornada (la actual si no se indica) |
+| `inicial.confirmar` | 10 | Admin general o del evento: `{evento_id, jornada_id?, nota?, items:[{producto_id, sistema, cantidad}]}` |
 | `demo.info` / `demo.activar` | demo | Solo admin general (con su cuenta): estado del modo demo y usuarios demo · activar o desactivar |
 
 ## Cómo probar la Etapa 2

@@ -34,7 +34,7 @@ export function tarjetaJornadas(cont, { eventoId, puedeEditar, finalizado, alCam
   }
 
   /** Todavía se puede (y falta) poner el inventario inicial de la jornada actual. */
-  const porContar = j => puedeEditar && !finalizado && j && !j.inicio_en && !j.con_entregas;
+  const porContar = j => !finalizado && j && !j.inicio_en && !j.con_entregas;
 
   function pintar() {
     const actual = jornadas.find(j => j.actual);
@@ -47,18 +47,12 @@ export function tarjetaJornadas(cont, { eventoId, puedeEditar, finalizado, alCam
         </div>
         ${finalizado ? '' : `<button class="btn ${porContar(actual) ? '' : 'btn-primary'}" data-avanzar>Cerrar jornada y abrir la siguiente</button>`}
       </div>
-      ${puedeEditar && actual ? `
+      ${actual ? `
         <div class="jornada-head" style="margin-top:.8rem">
           <div><strong>📋 Inventario inicial</strong>
             <small class="muted">${actual.inicio_en ? `Confirmado por ${esc(actual.inicio_nombre)} · ${esc(fmtFecha(actual.inicio_en))}`
               : porContar(actual) ? 'Ponga con cuánto arranca esta jornada, antes de entregar a los bares.' : 'No se contó al arrancar esta jornada.'}</small></div>
           <a class="btn ${porContar(actual) ? 'btn-primary' : ''}" href="#/inicial/${esc(eventoId)}">${porContar(actual) ? 'Poner inventario inicial' : 'Ver inventario'}</a>
-        </div>` : actual ? `
-        <div class="jornada-head" style="margin-top:.8rem">
-          <div><strong>📋 Inventario inicial</strong>
-            <small class="muted">${actual.inicio_en ? `Confirmado por ${esc(actual.inicio_nombre)} · ${esc(fmtFecha(actual.inicio_en))}`
-              : actual.con_entregas || finalizado ? 'No se contó al arrancar esta jornada.'
-              : `Sin confirmar. Solo lo pone el administrador general${document.body.classList.contains('con-demo') ? ': arriba, en «Ver como», elija «mi cuenta»' : ', desde su cuenta'}.`}</small></div>
         </div>` : ''}
       ${jornadas.length > 1 ? `
         <details class="jornadas-lista">
@@ -66,7 +60,7 @@ export function tarjetaJornadas(cont, { eventoId, puedeEditar, finalizado, alCam
           <ol>${jornadas.map(j => `<li class="${j.actual ? 'actual' : ''}">
             <span>${esc(j.nombre)} <small class="muted">${fmtFecha(j.fecha)}${j.turno_nombre ? ' · ' + esc(j.turno_nombre) : ''} · ${j.estado === 'CERRADA' ? 'cerrada' : 'en curso'}</small></span>
             <span>
-              ${puedeEditar ? `<a class="btn-link" href="#/inicial/${esc(eventoId)}/${esc(j.id)}">Inventario</a>` : ''}
+              <a class="btn-link" href="#/inicial/${esc(eventoId)}/${esc(j.id)}">Inventario</a>
               <a class="btn-link" href="#/reportes?ev=${esc(eventoId)}&j=${esc(j.id)}">Ventas</a>
               ${puedeEditar ? `<a class="btn-link" href="#/informes?ev=${esc(eventoId)}&j=${esc(j.id)}">Informe</a>` : ''}
               ${puedeEditar ? `<button class="btn-link" data-renombrar-j="${esc(j.id)}">Renombrar</button>` : ''}
@@ -108,7 +102,7 @@ export function tarjetaJornadas(cont, { eventoId, puedeEditar, finalizado, alCam
       titulo: 'Cerrar jornada y abrir la siguiente',
       html: `
         <p>Se cierra <strong>${esc(actual?.nombre || 'la jornada actual')}</strong>. Todos los bares vuelven a quedar <strong>abiertos y vacíos</strong> para la nueva jornada:
-          ${puedeEditar ? 'primero pone el <strong>inventario inicial</strong>, luego asigna a los bares' : 'se asigna inventario de nuevo'} y cada bar se cierra al final.</p>
+          primero se pone el <strong>inventario inicial</strong>, luego se asigna a los bares y cada bar se cierra al final.</p>
         <p class="hint">Solo se puede si todos los bares que recibieron inventario ya están cerrados y no hay solicitudes pendientes.</p>
         ${camposJornada(s.fecha, s.turno, nombreSugerido(s.fecha, s.turno))}`,
       submit: 'Abrir nueva jornada',
@@ -116,9 +110,7 @@ export function tarjetaJornadas(cont, { eventoId, puedeEditar, finalizado, alCam
       async onSubmit(d) {
         const j = await call('jornadas.avanzar', { evento_id: eventoId, fecha: d.fecha, turno: d.turno || '', nombre: d.nombre });
         toast(`Jornada "${j.nombre}" abierta`, 'ok');
-        if (puedeEditar) { location.hash = `#/inicial/${eventoId}`; return; }
-        await recargar();
-        alCambiar?.();
+        location.hash = `#/inicial/${eventoId}`;
       }
     });
   }

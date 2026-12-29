@@ -1,4 +1,4 @@
-// Inventario inicial de una jornada (la actual si no se indica): contar el depósito, corregir y arrancar. Solo admin general.
+// Inventario inicial de una jornada (la actual si no se indica): contar el depósito, corregir y arrancar. Admin general o del evento.
 import { call } from '../api.js';
 import { $, $$, esc, render, toast, fmtNum, fmtFrac, fmtCajas, fmtFecha, modal, isModalOpen, borrador } from '../ui.js';
 
@@ -9,7 +9,7 @@ export function vistaInicial(state, eventoId, jornadaId = '') {
   let contando = false;
   render('<section class="page" id="pg"><div class="tabla-vacia">Cargando…</div></section>');
   const pg = $('#pg');
-  const volver = `<a class="back-link" href="#/eventos/${esc(eventoId)}">‹ Evento</a>`;
+  const volver = `<a class="back-link" href="#/${state.me.esAdmin ? 'eventos' : 'evento'}/${esc(eventoId)}">‹ Evento</a>`;
 
   async function cargar() {
     try {
@@ -44,10 +44,11 @@ export function vistaInicial(state, eventoId, jornadaId = '') {
             <td class="num" data-label="Diferencia" data-dif></td>
           </tr>`).join('')}</tbody>
       </table></div>
-      <p class="muted">Ponga 0 si no hay. Las botellas abiertas se corrigen en <a href="#/deposito">Depósito</a>. ¿Falta un producto? Créelo en <a href="#/productos">Productos</a>.</p>
+      <p class="muted">Ponga 0 si no hay. ${state.me.esAdmin ? 'Las botellas abiertas se corrigen en <a href="#/deposito">Depósito</a>. ¿Falta un producto? Créelo en <a href="#/productos">Productos</a>.'
+        : 'Si falta un producto o hay que corregir una botella abierta, avise al administrador general.'}</p>
       <div class="sticky-foot"><span id="pie"></span>
         <span>${d.confirmado ? '<button class="btn" id="cancelar">Cancelar</button> ' : ''}<button class="btn btn-primary" id="arrancar">Arrancar con este inventario</button></span></div>`
-        : '<div class="tabla-vacia">Todavía no hay productos. <a href="#/productos">Cree el primero</a>.</div>'}`;
+        : '<div class="tabla-vacia">Todavía no hay productos en el catálogo.</div>'}`;
     if (d.productos.length) recalcular();
   }
 
