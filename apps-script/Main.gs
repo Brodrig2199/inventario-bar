@@ -69,6 +69,8 @@ function routes_() {
   'regalias.crear': actionRegaliasCrear_,
   'regalias.listar': actionRegaliasListar_,
   'regalias.anular': actionRegaliasAnular_,
+  'inicial.get': actionInicialGet_,
+  'inicial.confirmar': actionInicialConfirmar_,
   // Modo demo
   'demo.info': actionDemoInfo_,
   'demo.activar': actionDemoActivar_

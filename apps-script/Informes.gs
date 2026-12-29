@@ -261,13 +261,21 @@ function consumoPorProducto_(d) {
 function informeDeposito_(d) {
   const prim = d.jornadas[0];
   const ult = d.jornadas[d.jornadas.length - 1];
-  const inicio = prim ? prim.abierta_en : '';
+  const primera = prim && d.todasJ.length && prim.id === d.todasJ[0].id;
+  const inicio = primera && d.ev.inicio_en ? d.ev.inicio_en + ' (conteo de ' + d.ev.inicio_nombre + ')' : prim ? prim.abierta_en : '';
+  // Lo que entró al depósito dentro del alcance del informe
+  const w = { desde: prim ? ventanaJornada_(prim).desde : 0, hasta: ult ? ventanaJornada_(ult).hasta : '' };
+  const entro = {};
+  d.movs.forEach(function (m) {
+    const nm = numMov_(m.id);
+    if ((m.tipo === 'INICIAL' || m.tipo === 'ENTRADA') && nm > w.desde && (w.hasta === '' || nm <= w.hasta)) entro[m.producto_id] = round4_((entro[m.producto_id] || 0) + n_(m.cantidad));
+  });
   const ini = stockHasta_(d.movs, prim ? ventanaJornada_(prim).desde : 0);
   const fin = stockHasta_(d.movs, ult ? ventanaJornada_(ult).hasta : '');
   const cons = consumoPorProducto_(d);
-  const ids = Object.keys(d.prods).filter(function (pid) { return d.prods[pid].tipo !== 'SERVICIO' && (n_(ini[pid]) || cons[pid] || n_(fin[pid])); }).sort(ordenProd_(d.prods));
-  const enc = ['Producto', 'Tamaño', 'Empaque', 'Cajas iniciales', 'Unidades iniciales'].concat(d.jornadas.map(function (j) { return 'Venta ' + j.nombre; }))
-    .concat(['Mermas y cortesías', 'Total vendido', 'Inventario final', 'Precio de costo', 'Total a pagar']);
+  const ids = Object.keys(d.prods).filter(function (pid) { return d.prods[pid].tipo !== 'SERVICIO' && (n_(ini[pid]) || cons[pid] || n_(fin[pid]) || entro[pid]); }).sort(ordenProd_(d.prods));
+  const enc = ['Producto', 'Tamaño', 'Empaque', 'Cajas iniciales', 'Unidades iniciales', 'Entradas'].concat(d.jornadas.map(function (j) { return 'Venta ' + j.nombre; }))
+    .concat(['Mermas y cortesías', 'Total vendido', 'Total consumido', 'Inventario final', 'Precio de costo', 'Total a pagar']);
   const fmt = {};
   for (let i = 2; i < enc.length; i++) fmt[i] = 'num';
   fmt[enc.length - 2] = 'money'; fmt[enc.length - 1] = 'money';
@@ -279,9 +287,9 @@ function informeDeposito_(d) {
       const upc = n_(p.unidades_por_caja) || 1;
       const c = cons[pid] || { vendido: 0, merma: 0, cortesias: 0, consumo: 0, porJornada: {} };
       const cu = costoUnitario_(p);
-      return [p.nombre, tamano_(p), upc, round2_(n_(ini[pid]) / upc), n_(ini[pid])]
+      return [p.nombre, tamano_(p), upc, round2_(n_(ini[pid]) / upc), n_(ini[pid]), n_(entro[pid])]
         .concat(d.jornadas.map(function (j) { return n_(c.porJornada[j.id]); }))
-        .concat([round4_(c.merma + c.cortesias), c.vendido, n_(fin[pid]), cu === null ? '' : cu, cu === null ? '' : round2_(c.consumo * cu)]);
+        .concat([round4_(c.merma + c.cortesias), c.vendido, c.consumo, n_(fin[pid]), cu === null ? '' : cu, cu === null ? '' : round2_(c.consumo * cu)]);
     }),
     totales: [enc.length - 1]
   });

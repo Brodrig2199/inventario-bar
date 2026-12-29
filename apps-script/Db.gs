@@ -15,7 +15,11 @@ const SCHEMA = {
   // estado: DISPONIBLE (en depósito) | ASIGNADA (en un bar) | CONSUMIDA (contada en un cierre) | BAJA | REVERTIDA (cierre anulado)
   BotellasAbiertas: ['id', 'producto_id', 'fraccion', 'ubicacion', 'estado', 'origen_cierre_id', 'fecha', 'actualizado_en',
     'cierre_consumo_id'],
-  Eventos: ['id', 'nombre', 'tipo_actividad', 'fecha', 'lugar', 'estado', 'creado_por', 'creado_en', 'jornada_actual_id'],
+  Eventos: ['id', 'nombre', 'tipo_actividad', 'fecha', 'lugar', 'estado', 'creado_por', 'creado_en', 'jornada_actual_id',
+    'inicio_id', 'inicio_en', 'inicio_por', 'inicio_nombre'],
+  // Conteo del depósito con el que arranca cada evento (Eventos.inicio_id = conteo vigente)
+  InventarioInicial: ['conteo_id', 'evento_id', 'producto_id', 'producto_nombre', 'cantidad', 'abiertas_equiv', 'segun_app', 'diferencia',
+    'contado_por', 'contado_nombre', 'contado_en'],
   // Jornadas (día/noche) de cada evento. estado: ABIERTA (la actual) | CERRADA
   // mov_desde / mov_hasta: número del último movimiento al abrir / al cerrar (para reconstruir el depósito por jornada)
   Jornadas: ['id', 'evento_id', 'nombre', 'fecha', 'turno', 'orden', 'estado', 'abierta_por', 'abierta_en', 'cerrada_por', 'cerrada_en',
@@ -62,7 +66,7 @@ const TEXT_COL_RE = /^(id|.*_id|fecha|.*_en|email|.*_por|clave|dev_fracciones|.*
 
 /** Hojas que nadie debe editar a mano (solo el sistema). */
 const PROTECTED_SHEETS = ['Deposito', 'BotellasAbiertas', 'Movimientos', 'Cierres', 'CierreDetalle', 'CierreConsumos', 'Bitacora',
-  'Transferencias', 'TransferenciaDetalle', 'Regalias'];
+  'Transferencias', 'TransferenciaDetalle', 'Regalias', 'InventarioInicial'];
 
 class AppError extends Error {
   constructor(message, code) {

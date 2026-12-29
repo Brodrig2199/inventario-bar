@@ -54,6 +54,14 @@ No hace falta un correo por bar. En *Eventos → (evento)*, cada bar muestra su 
 - La sesión dura 16 horas y deja de servir cuando el evento se finaliza.
 - Los correos por bar siguen funcionando igual, para cuando los quiera usar.
 
+## 📋 Inventario inicial del evento
+
+En *Eventos → (evento) → Inventario inicial*, antes de entregar producto a los bares: la pantalla muestra lo que la app dice que hay, usted escribe lo que **realmente hay** y toca *Arrancar con este inventario*. La diferencia se registra sola como ajuste con motivo.
+
+- Solo el administrador general. Se puede corregir mientras no se haya entregado nada a los bares; después se usa *Depósito → Ajustar*.
+- La misma pantalla muestra luego con cuánto arrancó, cuánto entró, cuánto se consumió y cuánto queda. El informe *Inventario general del depósito* usa el mismo punto de partida.
+- Es opcional: sin conteo, se toma lo que había en el depósito al crear el evento.
+
 ## 🔁 Transferencias entre bares
 
 En la pantalla del bar, *Transferir entre bares*: **Pedir** (al bar se le acabó algo) o **Enviar**. El otro bar confirma y en ese momento el producto pasa de uno a otro; el depósito no cambia. También puede confirmar el admin del evento desde su panel.
@@ -251,6 +259,8 @@ Respuesta: `{ "ok": true, "data": … }` o `{ "ok": false, "error": "mensaje", "
 | `transferencias.confirmar` / `.rechazar` / `.cancelar` | 10 | `{id, motivo?}`. Confirma o rechaza el otro bar (o el admin); cancela quien la inició |
 | `regalias.crear` | 10 | `{bar_id, producto_id, cantidad, medida, motivo, persona?}` |
 | `regalias.listar` / `regalias.anular` | 10 | `{bar_id}` o `{evento_id}` · `{id, motivo}` |
+| `inicial.get` | 10 | Solo admin general: `{evento_id}` → productos para contar y balance del evento |
+| `inicial.confirmar` | 10 | Solo admin general: `{evento_id, nota?, items:[{producto_id, sistema, cantidad}]}` |
 | `demo.info` / `demo.activar` | demo | Solo admin general (con su cuenta): estado del modo demo y usuarios demo · activar o desactivar |
 
 ## Cómo probar la Etapa 2

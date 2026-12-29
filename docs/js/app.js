@@ -12,6 +12,7 @@ import { vistaRegalias } from './views/regalias.js';
 import { vistaProductos } from './views/productos.js';
 import { vistaDeposito } from './views/deposito.js';
 import { vistaEventos, vistaEventoAdmin } from './views/eventos.js';
+import { vistaInicial } from './views/inicial.js';
 import { vistaAsignar } from './views/asignar.js';
 import { vistaAdmins } from './views/admins.js';
 import { vistaCierre } from './views/cierre.js';
@@ -48,6 +49,7 @@ const RUTAS = [
   { re: /^#\/admins$/, ok: soloAdmin, fn: () => vistaAdmins(state) },
   { re: /^#\/eventos$/, ok: soloAdmin, fn: () => vistaEventos(state) },
   { re: /^#\/eventos\/([\w-]+)$/, ok: soloAdmin, fn: ([id]) => vistaEventoAdmin(state, id) },
+  { re: /^#\/inicial\/([\w-]+)$/, ok: soloAdmin, fn: ([id]) => vistaInicial(state, id) },
   { re: /^#\/asignar\/([\w-]+)$/, ok: soloAdmin, fn: ([id]) => vistaAsignar(state, id) },
   { re: /^#\/precios\/([\w-]+)$/, ok: soloAdmin, fn: ([id]) => vistaPrecios(state, id) },
   { re: /^#\/deposito$/, ok: () => soloAdmin() || esAlgunAdminEvento(), fn: () => vistaDeposito(state) },
