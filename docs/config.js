@@ -4,7 +4,7 @@
  */
 window.APP_CONFIG = {
   // URL del Web App de Apps Script (Implementar → Administrar implementaciones → URL que termina en /exec)
-  WEBAPP_URL: 'https://script.google.com/macros/s/AKfycbzT8Pf_NlMVzgCmFQG5ZV5_HVVP5aABdn5jktE3o-Z6mo8L0Tz2lrE1BeDk2C_uMRMY/exec',
+  WEBAPP_URL: 'https://script.google.com/macros/s/AKfycbz_UGdaFlrql_RoH5OT8VW_xAQRzqd9Jh-V-JkUak1tqu0KQfPtqMMetGcZkqLFvY2P/exec',
 
   // ID de cliente OAuth (tipo "Aplicación web") de Google Cloud Console
   CLIENT_ID: '1049549360873-7dpcltev0ck50k8rqpf0qtdp5j8g0f1r.apps.googleusercontent.com',
