@@ -63,7 +63,10 @@ const SCHEMA = {
 };
 
 /** Columnas que se guardan como texto plano (evita que Sheets convierta ids/fechas). */
-const TEXT_COL_RE = /^(id|.*_id|fecha|.*_en|email|.*_por|clave|dev_fracciones|.*_json|efectivo_desglose|persona|codigo|nota|motivo|motivo_.*)$/;
+const TEXT_COL_RE = /^(id|.*_id|fecha|.*_en|email|.*_por|clave|dev_fracciones|.*_json|efectivo_desglose|persona|codigo|nota|motivo|motivo_.*|nombre|.*_nombre|lugar|zona|presentacion)$/;
+
+/** Textos libres que Sheets pudo convertir en fecha ("Viernes 04/12") antes de guardarse como texto: setup() los repara. */
+const TEXTO_LIBRE_RE = /^(nombre|.*_nombre|lugar|zona|presentacion)$/;
 
 /** Hojas que nadie debe editar a mano (solo el sistema). */
 const PROTECTED_SHEETS = ['Deposito', 'BotellasAbiertas', 'Movimientos', 'Cierres', 'CierreDetalle', 'CierreConsumos', 'Bitacora',

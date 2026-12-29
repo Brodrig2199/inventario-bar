@@ -53,6 +53,12 @@ export function tarjetaJornadas(cont, { eventoId, puedeEditar, finalizado, alCam
             <small class="muted">${actual.inicio_en ? `Confirmado por ${esc(actual.inicio_nombre)} · ${esc(fmtFecha(actual.inicio_en))}`
               : porContar(actual) ? 'Ponga con cuánto arranca esta jornada, antes de entregar a los bares.' : 'No se contó al arrancar esta jornada.'}</small></div>
           <a class="btn ${porContar(actual) ? 'btn-primary' : ''}" href="#/inicial/${esc(eventoId)}">${porContar(actual) ? 'Poner inventario inicial' : 'Ver inventario'}</a>
+        </div>` : actual ? `
+        <div class="jornada-head" style="margin-top:.8rem">
+          <div><strong>📋 Inventario inicial</strong>
+            <small class="muted">${actual.inicio_en ? `Confirmado por ${esc(actual.inicio_nombre)} · ${esc(fmtFecha(actual.inicio_en))}`
+              : actual.con_entregas || finalizado ? 'No se contó al arrancar esta jornada.'
+              : `Sin confirmar. Solo lo pone el administrador general${document.body.classList.contains('con-demo') ? ': arriba, en «Ver como», elija «mi cuenta»' : ', desde su cuenta'}.`}</small></div>
         </div>` : ''}
       ${jornadas.length > 1 ? `
         <details class="jornadas-lista">

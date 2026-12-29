@@ -52,7 +52,13 @@ function setup() {
     sh.getRange(1, 1, 1, finales.length).setFontWeight('bold').setBackground('#1f2937').setFontColor('#ffffff');
     sh.setFrozenRows(1);
     finales.forEach(function (h, i) {
-      if (TEXT_COL_RE.test(h)) sh.getRange(2, i + 1, sh.getMaxRows() - 1, 1).setNumberFormat('@');
+      if (!TEXT_COL_RE.test(h)) return;
+      const n = sh.getLastRow() - 1;
+      const valores = n > 0 && TEXTO_LIBRE_RE.test(h) ? sh.getRange(2, i + 1, n, 1).getValues() : [];
+      sh.getRange(2, i + 1, sh.getMaxRows() - 1, 1).setNumberFormat('@');
+      if (valores.some(function (r) { return r[0] instanceof Date; })) {
+        sh.getRange(2, i + 1, n, 1).setValues(valores.map(function (r) { return [normValue_(r[0])]; }));
+      }
     });
   });
 
@@ -84,6 +90,11 @@ function setup() {
   // Etapa 8: los eventos anteriores pasan a tener "Jornada 1"
   Db.flush();
   Db.all('Eventos').forEach(function (ev) { if (!ev.jornada_actual_id) jornadaActualId_(ev); });
+
+  // Jornadas cuyo nombre ("Viernes 04/12") quedó convertido en fecha
+  Db.all('Jornadas').forEach(function (j) {
+    if (/^\d{4}-\d{2}-\d{2}$/.test(String(j.nombre))) Db.update('Jornadas', j, { nombre: nombreJornada_(j.fecha, j.turno) });
+  });
 
   protegerHojas_();
   bumpPermisos_();
