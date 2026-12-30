@@ -1,6 +1,6 @@
 // Inventario inicial de una jornada (la actual si no se indica): contar el depósito, corregir y arrancar. Admin general o del evento.
 import { call } from '../api.js';
-import { $, $$, esc, render, toast, fmtNum, fmtFrac, fmtCajas, fmtFecha, modal, isModalOpen, borrador, conBoton } from '../ui.js';
+import { $, $$, esc, render, toast, fmtNum, fmtFrac, fmtCant, cantHtml, campoCant, campoDe, ponerCant, fmtFecha, modal, isModalOpen, borrador, conBoton } from '../ui.js';
 import { formProducto } from './productos.js';
 import { reiniciarInventario } from './deposito.js';
 
@@ -44,8 +44,8 @@ export function vistaInicial(state, eventoId, jornadaId = '') {
         <tbody>${[...d.productos].sort((a, b) => nuevos.has(b.id) - nuevos.has(a.id)).map(p => `
           <tr data-id="${esc(p.id)}" data-q="${esc(p.nombre.toLowerCase())}">
             <td class="td-main"><strong>${esc(p.nombre)}</strong>${nuevos.has(p.id) ? ' <span class="badge badge-info">Nuevo</span>' : ''}<small>${detalle(p)}${p.abiertas.length ? ` · además abiertas: ${p.abiertas.map(fmtFrac).join(', ')}` : ''}</small></td>
-            <td class="num" data-label="La app dice">${fmtNum(p.cantidad)}${fmtCajas(p.cantidad, p.unidades_por_caja) ? ` <small>${fmtCajas(p.cantidad, p.unidades_por_caja)}</small>` : ''}</td>
-            <td class="num" data-label="Hay en realidad"><input class="cant" type="number" min="0" step="1" inputmode="numeric" value="${esc(valor(p))}" aria-label="Cantidad real de ${esc(p.nombre)}"></td>
+            <td class="num" data-label="La app dice">${cantHtml(p.cantidad, p.unidades_por_caja)}</td>
+            <td class="num" data-label="Hay en realidad">${campoCant({ upc: p.unidades_por_caja, valor: valor(p), nombre: p.nombre, clase: 'cant' })}</td>
             <td class="num" data-label="Diferencia" data-dif></td>
           </tr>`).join('')}</tbody>
       </table></div>
@@ -69,7 +69,7 @@ export function vistaInicial(state, eventoId, jornadaId = '') {
     f.forEach(({ tr, p, n, ok }) => {
       const dif = n - p.cantidad;
       const c = $('[data-dif]', tr);
-      c.textContent = !ok ? 'Revise' : dif ? `${dif > 0 ? '+' : '−'}${fmtNum(Math.abs(dif))}` : '—';
+      c.innerHTML = !ok ? 'Revise' : dif ? `${dif > 0 ? '+' : '−'}${cantHtml(Math.abs(dif), p.unidades_por_caja)}` : '—';
       c.className = `num ${!ok || dif < 0 ? 'neg' : dif > 0 ? 'pos' : ''}`;
       $('.cant', tr).classList.toggle('invalido', !ok);
     });
@@ -81,7 +81,7 @@ export function vistaInicial(state, eventoId, jornadaId = '') {
 
   const guardarBorrador = () => borrador.set(clave, Object.fromEntries(leer().filter(x => x.texto !== String(x.p.cantidad)).map(x => [x.p.id, { sistema: x.p.cantidad, valor: x.texto }])));
 
-  pg.addEventListener('focusin', e => { if (e.target.classList.contains('cant')) e.target.select(); });
+  pg.addEventListener('focusin', e => { if (e.target.matches('.cant, [data-cu]')) e.target.select(); });
 
   pg.addEventListener('input', e => {
     if (e.target.id === 'q') {
@@ -89,7 +89,7 @@ export function vistaInicial(state, eventoId, jornadaId = '') {
       $$('tr[data-id]', pg).forEach(tr => { tr.hidden = !!q && !tr.dataset.q.includes(q); });
       return;
     }
-    if (!e.target.classList.contains('cant')) return;
+    if (!campoDe(e.target).classList.contains('cant')) return;
     recalcular();
     guardarBorrador();
   });
@@ -99,7 +99,7 @@ export function vistaInicial(state, eventoId, jornadaId = '') {
     if (e.target.id === 'cancelar') { contando = false; borrador.del(clave); pintarBalance(); }
     if (e.target.id === 'reiniciar') conBoton(e.target, () => reiniciarInventario(() => { borrador.del(clave); cargar(); }));
     if (e.target.id === 'ceros') {
-      $$('.cant', pg).forEach(i => { i.value = 0; });
+      $$('.cant', pg).forEach(i => ponerCant(i, 0));
       recalcular();
       guardarBorrador();
       toast('Todo en 0. Escriba lo que sí hay; se guarda al tocar "Arrancar".', 'ok', 5000);
@@ -119,7 +119,7 @@ export function vistaInicial(state, eventoId, jornadaId = '') {
       titulo: 'Arrancar con este inventario',
       html: `
         ${cambios.length ? `<p>Se corrige el depósito en ${cambios.length} producto(s):</p>
-          <ul class="resumen-lista">${cambios.map(x => `<li><span>${esc(x.p.nombre)}</span><strong>${fmtNum(x.p.cantidad)} → ${fmtNum(x.n)}</strong></li>`).join('')}</ul>`
+          <ul class="resumen-lista">${cambios.map(x => `<li><span>${esc(x.p.nombre)}</span><strong>${fmtNum(x.p.cantidad)} → ${fmtCant(x.n, x.p.unidades_por_caja)}</strong></li>`).join('')}</ul>`
           : '<p>Lo contado coincide con la app. No hay nada que corregir.</p>'}
         <p class="muted">Queda registrado con su nombre. Puede corregirlo mientras no entregue producto a los bares.</p>
         <label class="field"><span>Nota (opcional)</span><input name="nota" maxlength="200"></label>`,
@@ -147,12 +147,12 @@ export function vistaInicial(state, eventoId, jornadaId = '') {
         <thead><tr><th>Producto</th><th class="num">Arrancó con</th><th class="num">Entró</th><th class="num">Consumido</th><th class="num">En bares</th>${otros ? '<th class="num">Otros</th>' : ''}<th class="num">${fin ? 'Quedó' : 'En depósito'}</th></tr></thead>
         <tbody>${d.balance.map(p => `<tr>
           <td class="td-main"><strong>${esc(p.nombre)}</strong><small>${p.tipo === 'BOTELLA' ? `${esc(p.presentacion || '')} · botellas` : esc(p.unidad || '')}</small></td>
-          <td class="num" data-label="Arrancó con"><strong>${fmtNum(p.inicial)}</strong></td>
-          <td class="num" data-label="Entró">${fmtNum(p.entradas)}</td>
-          <td class="num" data-label="Consumido">${fmtNum(p.consumido)}</td>
-          <td class="num" data-label="En bares">${fmtNum(p.en_bares)}</td>
-          ${otros ? `<td class="num" data-label="Otros">${fmtNum(p.otros)}</td>` : ''}
-          <td class="num" data-label="${fin ? 'Quedó' : 'En depósito'}"><strong>${fmtNum(p.final)}</strong></td></tr>`).join('')}</tbody></table>` : '<div class="tabla-vacia">El depósito estaba vacío.</div>'}</div>
+          <td class="num" data-label="Arrancó con"><strong>${cantHtml(p.inicial, p.unidades_por_caja)}</strong></td>
+          <td class="num" data-label="Entró">${cantHtml(p.entradas, p.unidades_por_caja)}</td>
+          <td class="num" data-label="Consumido">${cantHtml(p.consumido, p.unidades_por_caja)}</td>
+          <td class="num" data-label="En bares">${cantHtml(p.en_bares, p.unidades_por_caja)}</td>
+          ${otros ? `<td class="num" data-label="Otros">${cantHtml(p.otros, p.unidades_por_caja)}</td>` : ''}
+          <td class="num" data-label="${fin ? 'Quedó' : 'En depósito'}"><strong>${cantHtml(p.final, p.unidades_por_caja)}</strong></td></tr>`).join('')}</tbody></table>` : '<div class="tabla-vacia">El depósito estaba vacío.</div>'}</div>
       <p class="muted">Consumido = vendido, regalías y merma de los bares ya cerrados.${otros ? ' Otros = ajustes del depósito y movimientos de otros eventos.' : ''}</p>`;
   }
 

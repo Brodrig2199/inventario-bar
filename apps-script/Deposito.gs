@@ -286,6 +286,7 @@ function actionMovimientosList_(ctx, d) {
     const o = limpio_(m);
     o.producto_nombre = prods[m.producto_id] ? prods[m.producto_id].nombre : m.producto_id;
     o.producto_tipo = prods[m.producto_id] ? prods[m.producto_id].tipo : '';
+    o.unidades_por_caja = Number((prods[m.producto_id] || {}).unidades_por_caja) || 1;
     o.origen_nombre = bares[m.origen] || m.origen;
     o.destino_nombre = bares[m.destino] || m.destino;
     out.push(o);

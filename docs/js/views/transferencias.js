@@ -1,6 +1,6 @@
 // Transferencias entre bares: un bar envía o pide producto a otro; el otro bar (o el admin del evento) confirma.
 import { call } from '../api.js';
-import { $, $$, esc, render, toast, fmtFecha, fmtNum, badge, modal, isModalOpen, confirmar, hace, beep, sonidoActivo } from '../ui.js';
+import { $, $$, esc, render, toast, fmtFecha, fmtCajas, fmtCant, fmtNum, campoCant, badge, modal, isModalOpen, confirmar, hace, beep, sonidoActivo } from '../ui.js';
 
 const ESTADO = { PENDIENTE: 'Por confirmar', RECIBIDA: 'Hecha', RECHAZADA: 'Rechazada', CANCELADA: 'Cancelada' };
 
@@ -29,7 +29,7 @@ export function tarjetaTransferencia(t, serverTime, barId = '') {
         <span>${badge(t.estado, ESTADO[t.estado] || t.estado)}</span>
       </div>
       <small class="muted">${envio ? 'Envío registrado' : 'Pedido'} por ${esc(t.creado_nombre)} · ${esc(hace(t.creado_en, serverTime))}</small>
-      <ul class="sol-items">${t.items.map(i => `<li><span>${esc(i.nombre)}</span><strong>${fmtNum(i.cantidad)}</strong></li>`).join('')}</ul>
+      <ul class="sol-items">${t.items.map(i => `<li><span>${esc(i.nombre)}</span><strong>${fmtCant(i.cantidad, i.unidades_por_caja)}</strong></li>`).join('')}</ul>
       ${t.nota ? `<small class="muted">Nota: ${esc(t.nota)}</small>` : ''}
       ${t.estado === 'PENDIENTE' ? `<small class="muted">El inventario se mueve cuando ${esc(t.confirma)} confirme.</small>`
         : `<small class="muted">${t.estado === 'RECIBIDA' ? 'Confirmó' : t.estado === 'RECHAZADA' ? 'Rechazó' : 'Canceló'} ${esc(t.atendido_nombre)} · ${esc(fmtFecha(t.atendido_en))}</small>`}
@@ -103,8 +103,8 @@ export function vistaTransferencias(state, ev, bar) {
     const envio = modo === 'ENVIAR';
     const productosDe = id => (envio ? datos.mios : datos.otros.find(o => o.id === id)?.productos || []);
     const filas = id => productosDe(id).map(p => `
-      <label class="trf-fila"><span><strong>${esc(p.nombre)}</strong><small>${p.tipo === 'BOTELLA' ? 'botellas cerradas' : esc(p.unidad || '')} · máx. ${fmtNum(p.max)}</small></span>
-        <input type="number" step="any" data-max="${p.max}" data-nombre="${esc(p.nombre)}" inputmode="numeric" placeholder="0" data-prod="${esc(p.id)}" aria-label="Cantidad de ${esc(p.nombre)}"></label>`).join('')
+      <div class="trf-fila"><span><strong>${esc(p.nombre)}</strong><small>${p.tipo === 'BOTELLA' ? 'botellas cerradas' : esc(p.unidad || '')} · máx. ${fmtNum(p.max)}${fmtCajas(p.max, p.unidades_por_caja) ? ` (${fmtCajas(p.max, p.unidades_por_caja)})` : ''}</small></span>
+        ${campoCant({ upc: p.unidades_por_caja, nombre: p.nombre, attrs: `data-max="${p.max}" data-nombre="${esc(p.nombre)}" data-prod="${esc(p.id)}"` })}</div>`).join('')
       || `<p class="muted">${envio ? 'Su bar no tiene' : 'Ese bar no tiene'} producto para transferir.</p>`;
     modal({
       titulo: envio ? 'Enviar a otro bar' : 'Pedir a otro bar',

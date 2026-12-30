@@ -153,7 +153,7 @@ function actionInventarioBar_(ctx, d) {
     const p = prods[pid] || { nombre: pid };
     return Object.assign({
       id: pid, nombre: p.nombre, tipo: p.tipo, unidad: p.unidad, presentacion: p.presentacion,
-      tragos_por_botella: p.tragos_por_botella
+      tragos_por_botella: p.tragos_por_botella, unidades_por_caja: Number(p.unidades_por_caja) || 1
     }, ent[pid]);
   }).filter(function (p) { return p.total !== 0 || p.inicial !== 0 || p.reposicion !== 0 || p.transferido !== 0; })
     .sort(function (a, b) { return String(a.tipo).localeCompare(b.tipo) || String(a.nombre).localeCompare(String(b.nombre), 'es'); });
@@ -170,7 +170,8 @@ function actionInventarioBar_(ctx, d) {
     }
     grupos[key].items.push({
       producto: prods[m.producto_id] ? prods[m.producto_id].nombre : m.producto_id,
-      cantidad: round4_(-Number(m.cantidad)), abierta: !!m.botella_abierta_id
+      cantidad: round4_(-Number(m.cantidad)), abierta: !!m.botella_abierta_id,
+      unidades_por_caja: Number((prods[m.producto_id] || {}).unidades_por_caja) || 1
     });
   });
 

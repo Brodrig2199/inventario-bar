@@ -1,7 +1,7 @@
 // Panel del administrador de evento: cola de solicitudes en vivo (con aviso), bares y lo entregado.
 // Cierres en la Etapa 5.
 import { call } from '../api.js';
-import { $, $$, esc, render, toast, fmtFecha, fmtNum, fmtFrac, fmtMoney, badge, modal, sonidoActivo, setSonido, beep, hace, tituloContador, fmtCajas, conBoton } from '../ui.js';
+import { $, $$, esc, render, toast, fmtFecha, fmtNum, fmtFrac, fmtMoney, badge, modal, sonidoActivo, setSonido, beep, hace, tituloContador, fmtCajas, fmtCant, cantHtml, campoCant, campoDe, conBoton } from '../ui.js';
 import { tarjetaAvisos } from '../avisos.js';
 import { verEntregado } from './entregado.js';
 import { formCantidad, copiarCodigo, eliminarBar } from './eventos.js';
@@ -79,10 +79,10 @@ export function vistaEvento(state, ev) {
             return `<tr>
               <td>${esc(i.nombre)}
                 ${i.tipo === 'BOTELLA' && dep.abiertas.length ? `<div class="abiertas-sel"><small>+ abiertas del depósito:</small>${dep.abiertas.map(b => `<button type="button" class="chip chip-sm" data-ab="${esc(b.id)}">${fmtFrac(b.fraccion)}</button>`).join(' ')}</div>` : ''}</td>
-              <td class="num">${fmtNum(i.cant_pedida)}${fmtCajas(i.cant_pedida, i.unidades_por_caja) ? `<small class="muted" style="display:block">${fmtCajas(i.cant_pedida, i.unidades_por_caja)}</small>` : ''}</td>
-              <td class="num ${dep.cantidad < i.cant_pedida ? 'neg' : ''}" data-dep="${esc(i.producto_id)}">${fmtNum(dep.cantidad)}</td>
-              <td class="num"><input class="cant" type="number" min="0" step="1" inputmode="numeric" data-prod="${esc(i.producto_id)}" data-pidio="${i.cant_pedida}" data-nombre="${esc(i.nombre)}"
-                value="${Math.min(i.cant_pedida, Math.max(0, dep.cantidad))}" aria-label="Enviar ${esc(i.nombre)}"></td>
+              <td class="num">${cantHtml(i.cant_pedida, i.unidades_por_caja)}</td>
+              <td class="num ${dep.cantidad < i.cant_pedida ? 'neg' : ''}" data-dep="${esc(i.producto_id)}" data-upc="${esc(i.unidades_por_caja || 1)}">${cantHtml(dep.cantidad, i.unidades_por_caja)}</td>
+              <td class="num">${campoCant({ upc: i.unidades_por_caja, valor: Math.min(i.cant_pedida, Math.max(0, dep.cantidad)), nombre: i.nombre, clase: 'cant',
+                attrs: `data-prod="${esc(i.producto_id)}" data-pidio="${i.cant_pedida}" data-nombre="${esc(i.nombre)}"` })}</td>
             </tr>`;
           }).join('')}</tbody>
         </table>
@@ -121,7 +121,7 @@ export function vistaEvento(state, ev) {
           <button class="btn btn-sm" data-recibir="${esc(s.id)}">Marcar recibido</button>
         </div>`).join('')}</div>` : '';
   }
-  const detalleEnvio = s => s.items.map(i => `${esc(i.nombre)} ${ENVIADA.includes(s.estado) && i.cant_despachada !== i.cant_pedida ? `${fmtNum(i.cant_despachada)} de ${fmtNum(i.cant_pedida)}` : fmtNum(i.cant_pedida)}`).join(' · ');
+  const detalleEnvio = s => s.items.map(i => `${esc(i.nombre)} ${ENVIADA.includes(s.estado) && i.cant_despachada !== i.cant_pedida ? `${fmtNum(i.cant_despachada)} de ${fmtNum(i.cant_pedida)}${fmtCajas(i.cant_despachada, i.unidades_por_caja) ? ` (${fmtCajas(i.cant_despachada, i.unidades_por_caja)})` : ''}` : fmtCant(i.cant_pedida, i.unidades_por_caja)}`).join(' · ');
 
   function pintarPendientes(lista) {
     const cont = $('#pendientes');
@@ -143,7 +143,7 @@ export function vistaEvento(state, ev) {
     $$('[data-hace]', cont).forEach(el => { el.textContent = hace(el.dataset.hace, v.serverTime); });
     $$('[data-dep]', cont).forEach(el => {
       const dep = v.deposito[el.dataset.dep] || { cantidad: 0 };
-      el.textContent = fmtNum(dep.cantidad);
+      el.innerHTML = cantHtml(dep.cantidad, el.dataset.upc);
     });
     $('.tabla-vacia', cont)?.remove();
     if (!lista.length) cont.innerHTML = '<div class="tabla-vacia">No hay solicitudes pendientes. ✔</div>';
@@ -233,9 +233,10 @@ export function vistaEvento(state, ev) {
     }
   });
   $('#pendientes').addEventListener('input', e => {
-    if (!e.target.classList.contains('cant')) return;
-    const dep = v.deposito[e.target.dataset.prod]?.cantidad ?? 0;
-    e.target.classList.toggle('invalido', Number(e.target.value) > dep);
+    const campo = campoDe(e.target);
+    if (!campo.classList.contains('cant')) return;
+    const dep = v.deposito[campo.dataset.prod]?.cantidad ?? 0;
+    campo.classList.toggle('invalido', Number(campo.value) > dep || Number(campo.value) < 0);
     resumirEnvio(e.target.closest('[data-sol]'));
   });
 

@@ -261,12 +261,58 @@ export const borrador = {
 };
 
 /* ---------- Cajas ---------- */
-/** 53 unidades, caja de 24 → "2 cj + 5" ; si la caja es de 1 o no alcanza una caja, devuelve ''. */
+/** 53 unidades, caja de 24 → "2 cajas + 5 sueltas" ; si la caja es de 1 o no alcanza una caja, devuelve ''. El signo se ignora. */
 export function fmtCajas(n, upc) {
   upc = Number(upc) || 1;
-  n = Number(n) || 0;
+  n = Math.abs(Number(n) || 0);
   if (upc <= 1 || n < upc) return '';
   const cj = Math.floor(n / upc);
   const r = Math.round((n - cj * upc) * 100) / 100;
-  return `${cj} cj${r ? ` + ${fmtNum(r)}` : ''}`;
+  return `${fmtNum(cj)} caja${cj === 1 ? '' : 's'}${r ? ` + ${fmtNum(r)} ${!Number.isInteger(r) ? 'botellas' : r === 1 ? 'suelta' : 'sueltas'}` : ''}`;
 }
+/** En una frase: "5 cajas = 120 unid." ; si no llega a una caja, solo el número. */
+export const fmtCant = (n, upc) => (fmtCajas(n, upc) ? `${fmtCajas(n, upc)} = ${fmtNum(n)} unid.` : fmtNum(n));
+/** En una tabla: el número y, debajo, las cajas. */
+export const cantHtml = (n, upc) => `${fmtNum(n)}${fmtCajas(n, upc) ? `<small>${fmtCajas(n, upc)}</small>` : ''}`;
+
+/**
+ * Campo de cantidad en cajas y/o unidades sueltas. El total en unidades queda en un input oculto que lleva `attrs` y `clase`,
+ * así que cada pantalla lo lee como un campo normal. Vacío = '' ; algo que no sea entero de 0 en adelante = '-1' (no válido).
+ */
+export function campoCant({ upc, valor = '', nombre = '', attrs = '', clase = '' }) {
+  upc = Number(upc) || 1;
+  if (upc <= 1) return `<input class="${clase}" type="number" min="0" step="1" inputmode="numeric" placeholder="0" value="${esc(valor)}" ${attrs} aria-label="Cantidad de ${esc(nombre)}">`;
+  const [cj, un] = partirCant(valor, upc);
+  const inp = (k, v, txt, aria) => `<input class="${k}" data-cu="${k}" type="number" min="0" step="1" inputmode="numeric" placeholder="${txt}" value="${esc(v)}" aria-label="${aria} de ${esc(nombre)}">`;
+  return `<span class="cu" data-upc="${upc}"><span class="cu-campos">${inp('cj', cj, 'cajas', `Cajas de ${upc}`)}${inp('un', un, 'unid.', 'Unidades sueltas')}</span>`
+    + `<input type="hidden" class="${clase}" ${attrs} value="${esc(valor)}"><small data-cu-total>${totalCant(valor, cj)}</small></span>`;
+}
+function partirCant(valor, upc) {
+  const n = Number(valor);
+  if (valor === '' || valor === null || valor === undefined || !Number.isInteger(n) || n < 0) return ['', ''];
+  const cj = Math.floor(n / upc);
+  return [cj || '', n - cj * upc || (cj ? '' : 0)];
+}
+const totalCant = (valor, cj) => (Number(valor) < 0 ? 'Solo números enteros' : cj ? `= ${fmtNum(valor)} unid.` : '');
+/** El input que lleva el total, desde cualquiera de sus partes. */
+export const campoDe = t => (t.dataset?.cu ? t.closest('.cu').querySelector('input[type=hidden]') : t);
+/** Cambia el valor de un campoCant (o de un input normal). */
+export function ponerCant(input, valor) {
+  input.value = valor;
+  const c = input.closest('.cu');
+  if (!c) return;
+  const [cj, un] = partirCant(valor, Number(c.dataset.upc));
+  c.querySelector('[data-cu=cj]').value = cj;
+  c.querySelector('[data-cu=un]').value = un;
+  c.querySelector('[data-cu-total]').textContent = totalCant(valor, cj);
+}
+// En captura: el total ya está al día cuando la pantalla recibe el evento
+document.addEventListener('input', e => {
+  if (!e.target.dataset?.cu) return;
+  const c = e.target.closest('.cu');
+  const [cj, un] = ['cj', 'un'].map(k => c.querySelector(`[data-cu=${k}]`).value);
+  const ok = [cj, un].every(x => Number.isInteger(Number(x)) && Number(x) >= 0);
+  const v = cj === '' && un === '' ? '' : ok ? Number(cj) * Number(c.dataset.upc) + Number(un) : -1;
+  campoDe(e.target).value = v;
+  c.querySelector('[data-cu-total]').textContent = totalCant(v, cj);
+}, true);

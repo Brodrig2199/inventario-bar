@@ -1,6 +1,6 @@
 // Consultas: ventas por evento, por bar y por producto (cierres vigentes) + exportar CSV.
 import { call } from '../api.js';
-import { $, esc, render, fmtMoney, fmtNum, fmtFecha, badge } from '../ui.js';
+import { $, esc, render, fmtMoney, fmtNum, fmtFecha, badge, cantHtml } from '../ui.js';
 
 /** Descarga un CSV (abre bien en Excel/Sheets: separador coma, BOM UTF-8). */
 export function descargarCSV(nombre, filas) {
@@ -129,9 +129,9 @@ export function vistaReportes(state, eventoInicial, jornadaInicial) {
         <table class="tabla"><thead><tr><th>Producto</th><th class="num">Entregado</th><th class="num">Devuelto</th><th class="num">Vendido</th><th class="num">Venta</th>${conCosto ? '<th class="num">Costo</th><th class="num">Utilidad</th>' : ''}</tr></thead>
         <tbody>${d.porProducto.map(p => `<tr>
           <td class="td-main"><strong>${esc(p.nombre)}</strong><small>${p.tipo === 'BOTELLA' ? 'botellas' : esc(p.unidad || '')}</small></td>
-          <td class="num" data-label="Entregado">${fmtNum(p.entregado)}</td>
-          <td class="num" data-label="Devuelto">${fmtNum(p.devuelto)}</td>
-          <td class="num" data-label="Vendido">${p.tipo === 'BOTELLA' ? `<strong>${fmtNum(p.tragos)} tragos</strong> <small>${fmtNum(p.vendido)} botellas</small>` : `<strong>${fmtNum(p.vendido)}</strong>`}</td>
+          <td class="num" data-label="Entregado">${cantHtml(p.entregado, p.unidades_por_caja)}</td>
+          <td class="num" data-label="Devuelto">${cantHtml(p.devuelto, p.unidades_por_caja)}</td>
+          <td class="num" data-label="Vendido">${p.tipo === 'BOTELLA' ? `<strong>${fmtNum(p.tragos)} tragos</strong> <small>${fmtNum(p.vendido)} botellas</small>` : `<strong>${cantHtml(p.vendido, p.unidades_por_caja)}</strong>`}</td>
           <td class="num" data-label="Venta"><strong>${fmtMoney(p.monto)}</strong></td>
           ${conCosto ? `<td class="num" data-label="Costo">${fmtMoney(p.costo)}${p.sin_costo ? '<small>incompleto</small>' : ''}</td>
             <td class="num ${p.utilidad < 0 ? 'neg' : 'pos'}" data-label="Utilidad">${fmtMoney(p.utilidad)}</td>` : ''}</tr>`).join('')}</tbody></table>` : '';

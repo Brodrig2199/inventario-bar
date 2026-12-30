@@ -1,6 +1,6 @@
 // Historial de movimientos de inventario con filtros (admin general) + exportar CSV.
 import { call } from '../api.js';
-import { $, esc, render, fmtNum, fmtFecha } from '../ui.js';
+import { $, esc, render, fmtNum, fmtFecha, fmtCajas, cantHtml } from '../ui.js';
 import { descargarCSV } from './reportes.js';
 
 const TIPO = {
@@ -44,7 +44,7 @@ export function vistaMovimientos() {
               <td class="td-main">${esc(fmtFecha(m.fecha, { conAnio: true }))}</td>
               <td data-label="Producto">${esc(m.producto_nombre)}</td>
               <td data-label="Tipo">${esc(TIPO[m.tipo] || m.tipo)}</td>
-              <td class="num ${esTrf ? '' : c < 0 ? 'neg' : 'pos'}" data-label="Depósito">${esTrf ? `${fmtNum(Math.abs(c))} <small>entre bares</small>` : `${c > 0 ? '+' : ''}${fmtNum(c)}`}${m.botella_abierta_id ? ' <small>abierta</small>' : ''}</td>
+              <td class="num ${esTrf ? '' : c < 0 ? 'neg' : 'pos'}" data-label="Depósito">${esTrf ? `${cantHtml(Math.abs(c), m.unidades_por_caja)}<small>entre bares</small>` : `${c > 0 ? '+' : ''}${cantHtml(c, m.unidades_por_caja)}`}${m.botella_abierta_id ? ' <small>abierta</small>' : ''}</td>
               <td data-label="Origen → destino"><small>${esc(m.origen_nombre || '')} → ${esc(m.destino_nombre || '')}</small></td>
               <td data-label="Detalle"><small>${esc(m.motivo || '')}${m.ref_id ? ` · ${esc(m.ref_id)}` : ''}</small></td>
               <td data-label="Usuario"><small>${esc(m.usuario_nombre)}</small></td>
@@ -65,8 +65,8 @@ export function vistaMovimientos() {
   })();
   ['#f-prod', '#f-tipo', '#f-ev', '#f-desde', '#f-hasta'].forEach(s => $(s).addEventListener('change', cargar));
   $('#csv').addEventListener('click', () => descargarCSV('movimientos.csv', [
-    ['ID', 'Fecha', 'Tipo', 'Producto', 'Cantidad (efecto depósito)', 'Cerradas', 'Fracción', 'Botella abierta', 'Origen', 'Destino', 'Evento', 'Bar', 'Referencia', 'Motivo', 'Usuario', 'Correo'],
-    ...movs.map(m => [m.id, m.fecha, m.tipo, m.producto_nombre, m.cantidad, m.cerradas, m.fraccion, m.botella_abierta_id, m.origen_nombre, m.destino_nombre, m.evento_id, m.bar_id, m.ref_id, m.motivo, m.usuario_nombre, m.usuario_email])
+    ['ID', 'Fecha', 'Tipo', 'Producto', 'Cantidad (efecto depósito)', 'En cajas', 'Cerradas', 'Fracción', 'Botella abierta', 'Origen', 'Destino', 'Evento', 'Bar', 'Referencia', 'Motivo', 'Usuario', 'Correo'],
+    ...movs.map(m => [m.id, m.fecha, m.tipo, m.producto_nombre, m.cantidad, fmtCajas(m.cantidad, m.unidades_por_caja), m.cerradas, m.fraccion, m.botella_abierta_id, m.origen_nombre, m.destino_nombre, m.evento_id, m.bar_id, m.ref_id, m.motivo, m.usuario_nombre, m.usuario_email])
   ]));
   return {};
 }

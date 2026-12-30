@@ -107,6 +107,12 @@ export function vistaProductos() {
   return { refresh: c => { if (c.includes('global') && !isModalOpen()) cargar(); } };
 }
 
+/** Cajas × empaque + sueltas; NaN si algo no es entero de 0 en adelante. */
+function cantidadInicial(cajas, sueltas, upc) {
+  const [c, s] = [Number(cajas || 0), Number(sueltas || 0)];
+  return [c, s].every(x => Number.isInteger(x) && x >= 0) ? c * upc + s : NaN;
+}
+
 /**
  * Crear o editar un producto. opts (al crear desde el inventario inicial): { conCantidad: pide cuántas hay, varios: permite
  * "Guardar y agregar otro", eventoId: lo crea el admin de ese evento, sin costos, base: datos que se repiten, hechos: nombres ya agregados }. alGuardar(producto, cantidad)
@@ -163,9 +169,11 @@ export function formProducto(p, todos, alGuardar, opts = {}) {
         <p class="hint" id="botella-hint"></p>
       </div>
 
-      ${opts.conCantidad ? `<div data-sec="UNIDAD BOTELLA"><label class="field"><span>¿Cuántas hay ahora en el depósito?</span>
-        <input name="cantidad_inicial" type="number" min="0" step="1" inputmode="numeric" value="0" required>
-        <small>Unidades o botellas cerradas, no cajas. Se guarda al arrancar el inventario.</small></label></div>` : ''}
+      ${opts.conCantidad ? `<div data-sec="UNIDAD BOTELLA"><div class="row2"><label class="field"><span>¿Cuántas cajas hay en el depósito?</span>
+        <input name="cajas_inicial" type="number" min="0" step="1" inputmode="numeric" placeholder="0"></label>
+        <label class="field"><span>¿Y unidades sueltas?</span>
+        <input name="cantidad_inicial" type="number" min="0" step="1" inputmode="numeric" placeholder="0"></label></div>
+        <p class="hint" id="cant-hint" style="margin-top:-.4rem"></p></div>` : ''}
 
       <fieldset class="grupo">
         <legend>${opts.eventoId ? 'Empaque' : 'Empaque y costo <small>(solo lo ve el administrador general)</small>'}</legend>
@@ -224,6 +232,12 @@ export function formProducto(p, todos, alGuardar, opts = {}) {
           if (t !== 'BOTELLA' && f('precio_unidad').value !== '') txt += ` · margen por venta ${fmtMoney(Number(f('precio_unidad').value) - cu * upv)}`;
         }
         $('#costo-hint', form).innerHTML = txt;
+        if (opts.conCantidad) {
+          f('cajas_inicial').disabled = t === 'SERVICIO' || upc <= 1;
+          const n = cantidadInicial(f('cajas_inicial').disabled ? '' : f('cajas_inicial').value, f('cantidad_inicial').value, upc);
+          $('#cant-hint', form).innerHTML = Number.isNaN(n) ? '<span class="neg">Escriba números enteros.</span>'
+            : `Total: <strong>${fmtNum(n)}</strong> unidades o botellas cerradas (caja de ${upc}). Se guarda al arrancar el inventario.`;
+        }
         $('#lbl-precio', form).textContent = t === 'UNIDAD' && upv > 1 ? `Precio del paquete de ${upv} (USD)` : 'Precio de venta (USD)';
       };
       form.addEventListener('change', e => { if (e.target.name === 'tipo') aplicarTipo(); });
@@ -237,10 +251,12 @@ export function formProducto(p, todos, alGuardar, opts = {}) {
       aplicarTipo();
     },
     async onSubmit(datos) {
-      const { cantidad_inicial: cantidad, ...campos } = datos;
+      const { cantidad_inicial: sueltas, cajas_inicial: cajas, ...campos } = datos;
+      const cantidad = cantidadInicial(cajas, sueltas, Number(datos.unidades_por_caja) || 1);
+      if (Number.isNaN(cantidad)) throw new Error('Revise cuántas hay: escriba números enteros en cajas y en unidades sueltas.');
       const r = await call('productos.save', { ...campos, id: p.id, evento_id: opts.eventoId });
       toast(esNuevo ? `Producto "${r.nombre}" creado` : 'Cambios guardados', 'ok');
-      alGuardar(r, Number(cantidad) || 0);
+      alGuardar(r, cantidad);
       if (otro) {
         formProducto(null, [...todos, r], alGuardar, { ...opts, hechos: [...(opts.hechos || []), r.nombre],
           base: { tipo: r.tipo, categoria: r.categoria, unidad: r.unidad, unidades_por_caja: r.unidades_por_caja } });

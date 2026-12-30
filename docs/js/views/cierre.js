@@ -2,7 +2,7 @@
 // cierre de caja, confirmación, resultado y reapertura.
 // El cálculo en pantalla es una guía; el servidor recalcula todo al revisar y al confirmar.
 import { call } from '../api.js';
-import { $, $$, esc, render, toast, fmtMoney, fmtNum, fmtFrac, fmtFecha, badge, modal, isModalOpen, borrador } from '../ui.js';
+import { $, $$, esc, render, toast, fmtMoney, fmtNum, fmtFrac, fmtFecha, badge, modal, isModalOpen, borrador, fmtCant, cantHtml, campoCant } from '../ui.js';
 import { medidaTxt } from './regalias.js';
 
 const EPS = 1e-9;
@@ -45,7 +45,8 @@ function calcularLinea(p, prod, pr, c, cort) {
     const upv = num(pr.unidades_por_venta) || 1;
     const paquetes = Math.floor(Math.max(0, vendido) / upv + EPS);
     let error = '';
-    if (dev > p.total) error = `Máximo ${p.total} devueltas`;
+    if (num(c.cerradas) < 0 || !Number.isInteger(num(c.cerradas))) error = 'Lo devuelto debe ser un número entero de cajas y unidades';
+    else if (dev > p.total) error = `Máximo ${fmtCant(p.total, prod?.unidades_por_caja)}`;
     else if (!Number.isInteger(merma) || merma < 0) error = 'La merma debe ser un número entero';
     else if (vendido < 0) error = 'Merma + cortesías superan lo consumido';
     return { consumo, vendido, upv, paquetes, sueltas: Math.max(0, vendido) - paquetes * upv, monto: r2(paquetes * num(pr.precio_unidad)), error };
@@ -58,7 +59,8 @@ function calcularLinea(p, prod, pr, c, cort) {
   const bc = Math.max(0, Math.floor(num(c.botellas_completas)));
   const tragos = Math.floor(Math.max(0, vendido - bc) * num(prod?.tragos_por_botella) + EPS);
   let error = '';
-  if (cerr > p.cerradas) error = `Solo se entregaron ${p.cerradas} cerradas`;
+  if (num(c.cerradas) < 0 || !Number.isInteger(num(c.cerradas))) error = 'Lo devuelto debe ser un número entero de cajas y botellas';
+  else if (cerr > p.cerradas) error = `Solo se entregaron ${fmtCant(p.cerradas, prod?.unidades_por_caja)} cerradas`;
   else if (fr.some(f => !(f >= 0 && f < 1))) error = 'Cada abierta debe ser de 0 a menos de 1';
   else if (fr.length > p.cerradas - cerr + p.abiertas.length) error = 'Demasiadas botellas abiertas';
   else if (dev > p.total + EPS) error = 'Lo devuelto supera lo entregado';
@@ -91,8 +93,8 @@ export function tablaCierre(lineas) {
         const mc = [Number(l.merma) ? `merma ${fmtNum(l.merma)}` : '', Number(l.cortesias) ? `cort./cuentas ${fmtNum(l.cortesias)}` : ''].filter(Boolean).join(' · ');
         return `<tr>
           <td class="td-main"><strong>${esc(l.nombre)}</strong><small>${esS ? 'sin inventario' : esB ? `${esc(l.presentacion || '')} · ${fmtNum(l.tragos_por_botella)} tragos/botella` : esc(l.unidad || '')}</small></td>
-          <td class="num" data-label="Entregado">${esS ? '—' : fmtNum(l.entregado_total)}${Number(l.entregado_reposicion) || Number(l.entregado_transferencia) ? ` <small>${fmtNum(l.entregado_inicial)}${Number(l.entregado_reposicion) ? ` + ${fmtNum(l.entregado_reposicion)} repos.` : ''}${Number(l.entregado_transferencia) ? ` ${Number(l.entregado_transferencia) > 0 ? '+' : '−'} ${fmtNum(Math.abs(l.entregado_transferencia))} transf.` : ''}</small>` : ''}</td>
-          <td class="num" data-label="Devuelto">${esS ? '—' : fmtNum(l.dev_total)}${esB && fr.length ? ` <small>${fmtNum(l.dev_cerradas)} cerr. + ${fr.map(f => f ? fmtFrac(f) : 'vacía').join(', ')}</small>` : ''}</td>
+          <td class="num" data-label="Entregado">${esS ? '—' : cantHtml(l.entregado_total, l.unidades_por_caja)}${Number(l.entregado_reposicion) || Number(l.entregado_transferencia) ? ` <small>${fmtNum(l.entregado_inicial)}${Number(l.entregado_reposicion) ? ` + ${fmtNum(l.entregado_reposicion)} repos.` : ''}${Number(l.entregado_transferencia) ? ` ${Number(l.entregado_transferencia) > 0 ? '+' : '−'} ${fmtNum(Math.abs(l.entregado_transferencia))} transf.` : ''}</small>` : ''}</td>
+          <td class="num" data-label="Devuelto">${esS ? '—' : esB && fr.length ? fmtNum(l.dev_total) : cantHtml(l.dev_total, l.unidades_por_caja)}${esB && fr.length ? ` <small>${fmtCant(l.dev_cerradas, l.unidades_por_caja)} cerr. + ${fr.map(f => f ? fmtFrac(f) : 'vacía').join(', ')}</small>` : ''}</td>
           <td class="num" data-label="Merma / cortesías">${mc ? `<small>${mc}</small>` : '<span class="muted">—</span>'}</td>
           <td class="num" data-label="Vendido">${esB
             ? `<strong>${Number(l.botellas_completas) ? `${fmtNum(l.botellas_completas)} bot. + ` : ''}${fmtNum(l.tragos_vendidos)} tragos</strong> <small>${fmtNum(l.vendido)} botellas</small>`
@@ -166,7 +168,7 @@ function devolucionHtml(c) {
   return `
     <div class="card caja-res">
       <h2>↩️ Devuelto al depósito</h2>
-      ${c.devolucion.length ? `<ul class="resumen-lista">${c.devolucion.map(d => `<li><span>${esc(d.nombre)}</span><strong>${[d.cerradas ? fmtNum(d.cerradas) : '', ...d.abiertas.map(f => `${fmtFrac(f)} abierta`)].filter(Boolean).join(' + ')}</strong></li>`).join('')}</ul>
+      ${c.devolucion.length ? `<ul class="resumen-lista">${c.devolucion.map(d => `<li><span>${esc(d.nombre)}</span><strong>${[d.cerradas ? fmtCant(d.cerradas, d.unidades_por_caja) : '', ...d.abiertas.map(f => `${fmtFrac(f)} abierta`)].filter(Boolean).join(' + ')}</strong></li>`).join('')}</ul>
       <small class="muted">Ya está sumado al stock del depósito.</small>` : '<p class="muted">Este bar no devolvió nada.</p>'}
     </div>`;
 }
@@ -234,7 +236,7 @@ export function vistaCierre(state, barId) {
       ${g.transferencias_pendientes ? `<p class="alert alert-warn">Hay ${g.transferencias_pendientes} transferencia(s) con otro bar sin confirmar. Confírmelas o rechácelas en el <a href="#/evento/${esc(g.evento.id)}">panel del evento</a> antes de cerrar.</p>` : ''}
 
       <h2>1. Conteo de lo devuelto</h2>
-      <p class="muted" style="margin-top:-.4rem">Para botellas: las cerradas y, por cada abierta, cuánto le queda. <strong>Merma</strong> = rotura o derrame.</p>
+      <p class="muted" style="margin-top:-.4rem">Escriba cajas, unidades sueltas o las dos. Para botellas: las cerradas y, por cada abierta, cuánto le queda. <strong>Merma</strong> = rotura o derrame.</p>
       <div id="lineas" class="cierre-lineas">
         ${v.entregado.length ? v.entregado.map(lineaHtml).join('') : '<div class="tabla-vacia">Este bar no recibió inventario.</div>'}
       </div>
@@ -294,17 +296,18 @@ export function vistaCierre(state, barId) {
     const c = v.conteo[p.id] || {};
     const esB = p.tipo === 'BOTELLA';
     const pr = precio(p.id);
+    const upc = Number(v.prods[p.id]?.unidades_por_caja) || 1;
     return `
       <div class="cierre-linea" data-id="${esc(p.id)}">
         <div class="cl-head">
           <div><strong>${esc(p.nombre)}</strong>
-            <small>Entregado: <strong>${fmtNum(p.total)}</strong> ${esB ? `botellas (${p.cerradas} cerradas${p.abiertas.length ? ` + abiertas ${p.abiertas.map(b => fmtFrac(b.fraccion)).join(', ')}` : ''})` : esc(p.unidad || '')}</small></div>
+            <small>Entregado: <strong>${esB ? fmtNum(p.total) : fmtCant(p.total, upc)}</strong> ${esB ? `botellas (${fmtCant(p.cerradas, upc)} cerradas${p.abiertas.length ? ` + abiertas ${p.abiertas.map(b => fmtFrac(b.fraccion)).join(', ')}` : ''})` : esc(p.unidad || '')}</small></div>
           <div class="cl-res" data-res></div>
         </div>
         <div class="cl-body">
           <div class="cl-nums">
-            <label class="field"><span>${esB ? 'Cerradas devueltas' : `Devueltas`}</span>
-              <input type="number" min="0" step="1" inputmode="numeric" data-k="cerradas" value="${esc(c.cerradas ?? '')}" placeholder="0"></label>
+            <div class="field cl-dev"><span>${esB ? 'Cerradas devueltas' : 'Devueltas'}${upc > 1 ? ` (caja de ${upc})` : ''}</span>
+              ${campoCant({ upc, valor: c.cerradas ?? '', nombre: p.nombre, attrs: 'data-k="cerradas"' })}</div>
             <label class="field"><span>Merma${esB ? ' (botellas)' : ''}</span>
               <input type="number" min="0" step="${esB ? '0.01' : '1'}" inputmode="${esB ? 'decimal' : 'numeric'}" data-k="merma" value="${esc(c.merma ?? '')}" placeholder="0"></label>
             ${esB && !vacio(pr.precio_botella) ? `<label class="field"><span>Botellas completas vendidas <small>${fmtMoney(pr.precio_botella)}</small></span>

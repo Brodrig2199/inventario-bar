@@ -194,7 +194,7 @@ function actionTransferenciasListar_(ctx, d) {
   const porId = {};
   lista.forEach(function (t) { porId[t.id] = t; });
   Db.all('TransferenciaDetalle').forEach(function (x) {
-    if (porId[x.transferencia_id]) porId[x.transferencia_id].items.push({ producto_id: x.producto_id, nombre: (prods[x.producto_id] || {}).nombre || x.producto_id, cantidad: Number(x.cantidad) });
+    if (porId[x.transferencia_id]) porId[x.transferencia_id].items.push({ producto_id: x.producto_id, nombre: (prods[x.producto_id] || {}).nombre || x.producto_id, unidades_por_caja: Number((prods[x.producto_id] || {}).unidades_por_caja) || 1, cantidad: Number(x.cantidad) });
   });
   const out = {
     pendientes: lista.filter(function (t) { return t.estado === 'PENDIENTE'; }),
@@ -207,7 +207,7 @@ function actionTransferenciasListar_(ctx, d) {
       const max = maximoSalidaBar_(barId, jornadaId, restar);
       return Object.keys(max).filter(function (pid) { return max[pid] > 0 && prods[pid]; }).map(function (pid) {
         const p = prods[pid];
-        return { id: pid, nombre: p.nombre, tipo: p.tipo, unidad: p.unidad, presentacion: p.presentacion, max: max[pid] };
+        return { id: pid, nombre: p.nombre, tipo: p.tipo, unidad: p.unidad, presentacion: p.presentacion, unidades_por_caja: Number(p.unidades_por_caja) || 1, max: max[pid] };
       }).sort(function (a, b) { return String(a.nombre).localeCompare(String(b.nombre), 'es'); });
     };
     out.mios = opciones(bar.id, true);

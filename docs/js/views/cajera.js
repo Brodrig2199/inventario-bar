@@ -1,6 +1,6 @@
 // Vistas de la cajera (celular): inicio del bar, pedir suministros y mis solicitudes.
 import { call } from '../api.js';
-import { $, esc, render, toast, fmtFecha, fmtNum, badge, modal, isModalOpen, confirmar, hace, borrador, beep, sonidoActivo, setSonido, fmtCajas } from '../ui.js';
+import { $, esc, render, toast, fmtFecha, fmtNum, badge, modal, isModalOpen, confirmar, hace, borrador, beep, sonidoActivo, setSonido, fmtCajas, fmtCant } from '../ui.js';
 import { verEntregado } from './entregado.js';
 import { tarjetaAvisos } from '../avisos.js';
 import { avisarTransferencias } from './transferencias.js';
@@ -63,11 +63,11 @@ function tarjetaSolicitud(s, serverTime, { cancelable = false } = {}) {
         <small class="muted">${esc(hace(s.solicitado_en, serverTime))}</small>
       </div>
       <ul class="sol-items">
-        ${s.items.map(i => `<li data-nombre="${esc(i.nombre)}" data-llega="${esc(fmtNum(i.cant_despachada ?? i.cant_pedida))}${fmtCajas(i.cant_despachada, i.unidades_por_caja) ? ` (${esc(fmtCajas(i.cant_despachada, i.unidades_por_caja))})` : ''}">
+        ${s.items.map(i => `<li data-nombre="${esc(i.nombre)}" data-llega="${esc(fmtCant(i.cant_despachada ?? i.cant_pedida, i.unidades_por_caja))}">
           <span>${esc(i.nombre)}</span>
           <span>${ENVIADA.includes(s.estado)
-            ? (i.cant_despachada === i.cant_pedida ? `<strong>${fmtNum(i.cant_pedida)}</strong>` : `<small class="muted">pidió ${fmtNum(i.cant_pedida)} ·</small> le mandan <strong>${fmtNum(i.cant_despachada)}</strong>`)
-            : `<strong>${fmtNum(i.cant_pedida)}</strong>`}</span>
+            ? (i.cant_despachada === i.cant_pedida ? `<strong>${fmtCant(i.cant_pedida, i.unidades_por_caja)}</strong>` : `<small class="muted">pidió ${fmtNum(i.cant_pedida)} ·</small> le mandan <strong>${fmtCant(i.cant_despachada, i.unidades_por_caja)}</strong>`)
+            : `<strong>${fmtCant(i.cant_pedida, i.unidades_por_caja)}</strong>`}</span>
         </li>`).join('')}
       </ul>
       ${s.nota ? `<small class="muted">Nota: ${esc(s.nota)}</small>` : ''}
@@ -193,7 +193,7 @@ export function vistaPedir(state, ev, bar) {
         ${grupos[cat].map(p => {
           const n = v.cant[p.id] || 0;
           return `<div class="pedido-item ${n ? 'on' : ''}" data-id="${esc(p.id)}">
-            <div><strong>${esc(p.nombre)}</strong><small>${p.tipo === 'BOTELLA' ? `${esc(p.presentacion)} · botellas` : esc(p.unidad)}</small></div>
+            <div><strong>${esc(p.nombre)}</strong><small>${p.tipo === 'BOTELLA' ? `${esc(p.presentacion)} · botellas` : esc(p.unidad)}${p.unidades_por_caja > 1 ? ` · caja de ${p.unidades_por_caja}` : ''}</small><small data-cajas>${fmtCajas(n, p.unidades_por_caja)}</small></div>
             <div class="stepper">
               <button type="button" data-d="-1" aria-label="Quitar uno de ${esc(p.nombre)}" ${n ? '' : 'disabled'}>−</button>
               <input type="number" inputmode="numeric" min="0" max="999" step="1" value="${n || ''}" placeholder="0" aria-label="Cantidad de ${esc(p.nombre)}">
@@ -210,6 +210,7 @@ export function vistaPedir(state, ev, bar) {
     v.cant[item.dataset.id] = n;
     if (!n) delete v.cant[item.dataset.id];
     item.classList.toggle('on', n > 0);
+    item.querySelector('[data-cajas]').textContent = fmtCajas(n, v.productos.find(p => p.id === item.dataset.id)?.unidades_por_caja);
     const inp = item.querySelector('input');
     if (document.activeElement !== inp) inp.value = n || '';
     item.querySelector('[data-d="-1"]').disabled = !n;
@@ -228,11 +229,11 @@ export function vistaPedir(state, ev, bar) {
   $('#q').addEventListener('input', e => { v.q = e.target.value; pintar(); });
   $('#limpiar').addEventListener('click', () => { v.cant = {}; borrador.del(clave); pintar(); actualizarPie(); });
   $('#enviar').addEventListener('click', () => {
-    const items = v.productos.filter(p => v.cant[p.id] > 0).map(p => ({ producto_id: p.id, nombre: p.nombre, cantidad: v.cant[p.id] }));
+    const items = v.productos.filter(p => v.cant[p.id] > 0).map(p => ({ producto_id: p.id, nombre: p.nombre, cantidad: v.cant[p.id], upc: p.unidades_por_caja }));
     modal({
       titulo: 'Confirmar solicitud',
       html: `
-        <ul class="resumen-lista">${items.map(i => `<li><span>${esc(i.nombre)}</span><strong>${fmtNum(i.cantidad)}</strong></li>`).join('')}</ul>
+        <ul class="resumen-lista">${items.map(i => `<li><span>${esc(i.nombre)}</span><strong>${fmtCant(i.cantidad, i.upc)}</strong></li>`).join('')}</ul>
         <label class="field"><span>Nota (opcional)</span><input name="nota" maxlength="300" placeholder="Ej. urgente, hielo aparte…"></label>`,
       submit: 'Enviar',
       async onSubmit(d) {

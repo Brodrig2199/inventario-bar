@@ -1,6 +1,6 @@
 // Asignación (o retiro) de inventario de un bar. Admin general o del evento.
 import { call } from '../api.js';
-import { $, $$, esc, render, toast, fmtNum, fmtFrac, modal, isModalOpen, conBoton, fmtCajas } from '../ui.js';
+import { $, $$, esc, render, toast, fmtNum, fmtFrac, modal, isModalOpen, conBoton, fmtCajas, fmtCant, cantHtml } from '../ui.js';
 
 export function vistaAsignar(state, barId) {
   document.getElementById('ctx-label').textContent = 'Asignar inventario';
@@ -43,10 +43,10 @@ export function vistaAsignar(state, barId) {
                 ${abiertas.map(b => `<button type="button" class="chip chip-sm" data-ab="${esc(b.id)}" aria-pressed="false">${fmtFrac(b.fraccion)}</button>`).join(' ')}
               </div>` : ''}</td>
             <td class="num" data-label="${asignar ? 'En depósito' : 'Cerradas en el bar'}">${fmtNum(max)}${fmtCajas(max, upc) ? `<small>${fmtCajas(max, upc)}</small>` : ''}${asignar && p.abiertas_equiv ? ` <small>+ ${fmtNum(p.abiertas_equiv)} abiertas</small>` : ''}</td>
-            <td class="num" data-label="Ya en el bar">${fmtNum(e.total)}</td>
+            <td class="num" data-label="Ya en el bar">${cantHtml(e.total, upc)}</td>
             <td class="num" data-label="${asignar ? 'Asignar' : 'Retirar'}">
               <div class="cj-u" data-prod="${esc(p.id)}" data-nombre="${esc(p.nombre)}" data-upc="${upc}" data-max="${max}">
-                ${upc > 1 ? `<input class="cj" type="number" min="0" step="1" inputmode="numeric" placeholder="cj" title="Cajas de ${upc}" ${max <= 0 ? 'disabled' : ''} aria-label="Cajas de ${esc(p.nombre)}">` : ''}
+                ${upc > 1 ? `<input class="cj" type="number" min="0" step="1" inputmode="numeric" placeholder="cajas" title="Cajas de ${upc}" ${max <= 0 ? 'disabled' : ''} aria-label="Cajas de ${esc(p.nombre)}">` : ''}
                 <input class="cant" type="number" min="0" step="1" inputmode="numeric" placeholder="${upc > 1 ? 'unid.' : '0'}"
                   ${max <= 0 ? 'disabled' : ''} aria-label="Unidades de ${esc(p.nombre)}">
               </div>
@@ -83,7 +83,7 @@ export function vistaAsignar(state, barId) {
     const items = $$('.cj-u', $('#pg')).map(c => {
       const cj = Number(c.querySelector('.cj')?.value || 0);
       const u = Number(c.querySelector('.cant').value || 0);
-      return { producto_id: c.dataset.prod, nombre: c.dataset.nombre, cantidad: cj * Number(c.dataset.upc) + u, max: Number(c.dataset.max), cj, u };
+      return { producto_id: c.dataset.prod, nombre: c.dataset.nombre, cantidad: cj * Number(c.dataset.upc) + u, max: Number(c.dataset.max), upc: Number(c.dataset.upc), cj, u };
     }).filter(i => i.cantidad > 0);
     const abiertas = $$('[data-ab].on', $('#pg')).map(b => ({ id: b.dataset.ab, nombre: b.closest('tr').querySelector('strong').textContent, frac: b.textContent }));
     return { items, abiertas };
@@ -96,7 +96,7 @@ export function vistaAsignar(state, barId) {
       const it = items.find(i => i.producto_id === c.dataset.prod);
       c.querySelectorAll('input').forEach(i => i.classList.toggle('invalido', !!it && malos.includes(it)));
       const t = c.parentElement.querySelector('.cj-total');
-      t.textContent = it && Number(c.dataset.upc) > 1 && it.cj ? `= ${fmtNum(it.cantidad)}` : '';
+      t.textContent = it && Number(c.dataset.upc) > 1 && it.cj ? `= ${fmtNum(it.cantidad)} unid.` : '';
     });
     const n = items.length + abiertas.length;
     $('#resumen').textContent = malos.length
@@ -125,7 +125,7 @@ export function vistaAsignar(state, barId) {
       html: `
         <p>${asignar ? 'Saldrá del depósito y quedará entregado al bar:' : 'Volverá al depósito:'}</p>
         <ul class="resumen-lista">
-          ${items.map(i => `<li><span>${esc(i.nombre)}</span><strong>${fmtNum(i.cantidad)}</strong></li>`).join('')}
+          ${items.map(i => `<li><span>${esc(i.nombre)}</span><strong>${fmtCant(i.cantidad, i.upc)}</strong></li>`).join('')}
           ${abiertas.map(a => `<li><span>${esc(a.nombre)} (abierta)</span><strong>${esc(a.frac)}</strong></li>`).join('')}
         </ul>
         ${nota ? `<p class="muted">Nota: ${esc(nota)}</p>` : ''}`,

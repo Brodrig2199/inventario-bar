@@ -63,7 +63,7 @@ function balanceJornada_(ev, j) {
   return Db.all('Productos').filter(function (p) {
     return p.tipo !== 'SERVICIO' && (ini[p.id] || fin[p.id] || entradas[p.id] || consumido[p.id] || bares[p.id]);
   }).map(function (p) {
-    const x = { id: p.id, nombre: p.nombre, tipo: p.tipo, unidad: p.unidad, presentacion: p.presentacion,
+    const x = { id: p.id, nombre: p.nombre, tipo: p.tipo, unidad: p.unidad, presentacion: p.presentacion, unidades_por_caja: Number(p.unidades_por_caja) || 1,
       inicial: ini[p.id] || 0, entradas: entradas[p.id] || 0, consumido: consumido[p.id] || 0, en_bares: bares[p.id] || 0, final: fin[p.id] || 0 };
     x.otros = round4_(x.final - x.inicial - x.entradas + x.consumido + x.en_bares);
     return x;

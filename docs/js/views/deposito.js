@@ -1,7 +1,7 @@
 // Depósito: stock actual (incluye botellas abiertas), entradas, ajustes e historial.
 // El admin general puede modificar; el admin de evento solo consulta.
 import { call } from '../api.js';
-import { $, esc, render, toast, fmtNum, fmtFrac, fmtFecha, fmtMoney, fmtCajas, modal, isModalOpen, fraccionPicker, conBoton } from '../ui.js';
+import { $, esc, render, toast, fmtNum, fmtFrac, fmtFecha, fmtMoney, fmtCajas, fmtCant, cantHtml, campoCant, modal, isModalOpen, fraccionPicker, conBoton } from '../ui.js';
 
 const TIPO_MOV = {
   INICIAL: 'Inventario inicial', ENTRADA: 'Compra', AJUSTE: 'Ajuste', ASIGNACION: 'Asignación',
@@ -211,7 +211,7 @@ function formAjuste(p, alGuardar) {
   modal({
     titulo: `Ajustar: ${p.nombre}`,
     html: `
-      <p class="hint">Disponible: <strong>${fmtNum(p.cantidad)}</strong> ${esBotella ? 'botellas cerradas' : esc(p.unidad)}${esBotella && p.abiertas.length ? ` + ${p.abiertas.length} abierta(s)` : ''}.
+      <p class="hint">Disponible: <strong>${fmtCant(p.cantidad, p.unidades_por_caja)}</strong> ${esBotella ? 'botellas cerradas' : esc(p.unidad)}${esBotella && p.abiertas.length ? ` + ${p.abiertas.length} abierta(s)` : ''}.
         Todo ajuste queda registrado con su motivo.</p>
       ${esBotella ? `
         <div class="seg">
@@ -223,7 +223,7 @@ function formAjuste(p, alGuardar) {
           <label><input type="radio" name="sentido" value="1" checked>Sumar</label>
           <label><input type="radio" name="sentido" value="-1">Restar</label>
         </div>
-        <label class="field"><span>Cantidad</span><input name="cantidad" type="number" min="1" step="1" inputmode="numeric" required></label>
+        <div class="field"><span>Cantidad${p.unidades_por_caja > 1 ? ` (caja de ${p.unidades_por_caja})` : ''}</span>${campoCant({ upc: p.unidades_por_caja, nombre: p.nombre, attrs: 'name="cantidad"' })}</div>
       </div>
       ${esBotella ? `<div data-modo="abierta_nueva" hidden>
         <div class="field"><span>¿Cuánto le queda a la botella?</span>${fraccionPicker('fraccion')}</div>
@@ -246,6 +246,7 @@ function formAjuste(p, alGuardar) {
     async onSubmit(d) {
       const modo = d.modo || 'cantidad';
       const payload = { modo, producto_id: p.id, motivo: d.motivo };
+      if (modo === 'cantidad' && !(Number.isInteger(Number(d.cantidad)) && Number(d.cantidad) > 0)) throw new Error('Indique la cantidad en cajas, en unidades o en ambas (números enteros).');
       if (modo === 'cantidad') payload.cantidad = Number(d.cantidad) * Number(d.sentido);
       else payload.fraccion = d.fraccion;
       await call('deposito.ajuste', payload);
@@ -317,7 +318,7 @@ async function verHistorial(p) {
             <td class="td-main">${esc(fmtFecha(x.fecha, { conAnio: true }))}</td>
             ${p ? '' : `<td data-label="Producto">${esc(x.producto_nombre)}</td>`}
             <td data-label="Tipo">${esc(TIPO_MOV[x.tipo] || x.tipo)}</td>
-            <td class="num ${cant < 0 ? 'neg' : 'pos'}" data-label="Depósito">${cant > 0 ? '+' : ''}${fmtNum(cant)}</td>
+            <td class="num ${cant < 0 ? 'neg' : 'pos'}" data-label="Depósito">${cant > 0 ? '+' : ''}${cantHtml(cant, x.unidades_por_caja)}</td>
             <td data-label="Detalle"><small>${detalle || '—'}</small></td>
             <td data-label="Usuario"><small>${esc(x.usuario_nombre)}</small></td>
           </tr>`;

@@ -378,14 +378,14 @@ Todo esto lo hace el **admin general** desde *Administración → Eventos y bare
   - Por botella: *precio de la botella completa* (servicio de botella), además del precio por trago.
   - Nuevo tipo **"Sin inventario"** (cóctel preparado u otros): no entra al depósito ni a los pedidos.
 - **Costos:** los ve **solo el admin general**: en productos, en el valor del depósito al costo, en el cierre y en el reporte (costo y utilidad).
-- **Depósito:** muestra cajas (*"5 cj + 3"*) y el valor al costo. Las entradas se cargan en **cajas + unidades sueltas**; el *costo por caja* es opcional y, si se pone, actualiza el costo del producto y queda guardado en el movimiento.
+- **Depósito:** muestra cajas (*"5 cajas + 3 sueltas"*) y el valor al costo. Las entradas se cargan en **cajas + unidades sueltas**; el *costo por caja* es opcional y, si se pone, actualiza el costo del producto y queda guardado en el movimiento.
 - **Precios por evento** (*Eventos → evento → Precios*):
   - Precios para todo el evento o **solo para un bar** (por ejemplo, afuera más barato).
   - Un campo vacío hereda (en gris): bar → evento → precio base.
   - El cierre usa estos precios y guarda el precio aplicado.
 - **Paquetes en el cierre:** paquetes vendidos = ⌊vendido ÷ tamaño⌋ (**hacia abajo**). Las unidades que no completan un paquete se informan como *"sueltas sin cobrar"*.
 - **Zonas:** al editar un bar se le puede poner zona (Arriba, Lounge, Afuera…). El reporte tiene la pestaña **Por zona**.
-- **Asignar y pedir en cajas:** en *Asignar inventario* hay campos de cajas + unidades. La cajera tiene un botón **+24** (una caja) en *Pedir*.
+- **Cajas y unidades en todo:** el depósito, los historiales, lo entregado a cada bar, los pedidos, las transferencias, el inventario inicial y el cierre muestran las dos (*"5 cajas = 120 unid."*). Al asignar, retirar, enviar, transferir, contar, ajustar y **anotar lo devuelto en el cierre** se puede escribir en cajas, en unidades o en ambas. Se guarda siempre en unidades; las cajas se calculan con las *unidades por caja* del producto. La cajera tiene un botón **+24** (una caja) en *Pedir*.
 
 ## Cómo probar la Etapa 7
 

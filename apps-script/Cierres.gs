@@ -181,7 +181,7 @@ function calcularCierre_(bar, d) {
     const c = conteo[pid] || {};
     const cort = consumidoPor[pid] || 0;
     const base = {
-      producto_id: pid, nombre: p.nombre, tipo: p.tipo, unidad: p.unidad, presentacion: p.presentacion,
+      producto_id: pid, nombre: p.nombre, tipo: p.tipo, unidad: p.unidad, presentacion: p.presentacion, unidades_por_caja: Number(p.unidades_por_caja) || 1,
       entregado_inicial: e.inicial, entregado_reposicion: round4_(e.reposicion - e.retiro),
       entregado_transferencia: e.transferido, entregado_total: e.total
     };
@@ -477,7 +477,8 @@ function cierreConDetalle_(c, prods) {
   const dev = {};
   Db.all('Movimientos').forEach(function (m) {
     if (m.ref_id !== c.id || m.tipo !== 'DEVOLUCION') return;
-    const x = dev[m.producto_id] = dev[m.producto_id] || { nombre: (prods[m.producto_id] || {}).nombre || m.producto_id, cerradas: 0, abiertas: [] };
+    const x = dev[m.producto_id] = dev[m.producto_id] || { nombre: (prods[m.producto_id] || {}).nombre || m.producto_id, cerradas: 0, abiertas: [],
+      unidades_por_caja: Number((prods[m.producto_id] || {}).unidades_por_caja) || 1 };
     if (m.botella_abierta_id) x.abiertas.push(Number(m.fraccion)); else x.cerradas += Number(m.cerradas || 0);
   });
   o.devolucion = Object.keys(dev).map(function (k) { return dev[k]; }).sort(function (a, b) { return String(a.nombre).localeCompare(String(b.nombre), 'es'); });
@@ -487,6 +488,7 @@ function cierreConDetalle_(c, prods) {
     x.nombre = p.nombre || dd.producto_id;
     x.unidad = p.unidad;
     x.presentacion = p.presentacion;
+    x.unidades_por_caja = Number(p.unidades_por_caja) || 1;
     x.dev_fracciones = String(dd.dev_fracciones || '').split(';').filter(String).map(Number);
     return x;
   });
@@ -589,7 +591,7 @@ function actionReportesVentas_(ctx, d) {
     if (!ids[dd.cierre_id]) return;
     const p = prods[dd.producto_id] || { nombre: dd.producto_id };
     const x = porProducto[dd.producto_id] = porProducto[dd.producto_id] ||
-      { producto_id: dd.producto_id, nombre: p.nombre, tipo: dd.tipo, unidad: p.unidad, entregado: 0, devuelto: 0, merma: 0, cortesias: 0, vendido: 0, botellas_completas: 0, tragos: 0, monto: 0, costo: 0, sin_costo: false };
+      { producto_id: dd.producto_id, nombre: p.nombre, tipo: dd.tipo, unidad: p.unidad, unidades_por_caja: Number(p.unidades_por_caja) || 1, entregado: 0, devuelto: 0, merma: 0, cortesias: 0, vendido: 0, botellas_completas: 0, tragos: 0, monto: 0, costo: 0, sin_costo: false };
     x.entregado = round4_(x.entregado + Number(dd.entregado_total || 0));
     x.devuelto = round4_(x.devuelto + Number(dd.dev_total || 0));
     x.vendido = round4_(x.vendido + Number(dd.vendido || 0));

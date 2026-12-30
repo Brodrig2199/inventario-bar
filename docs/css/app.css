@@ -427,6 +427,26 @@ fieldset.grupo legend small { font-weight: 400; color: var(--muted); }
 .cj-u input.cj { width: 3.8rem; text-align: right; }
 .tabla-asignar .cj-u input.cant { width: 4.6rem; }
 .cj-total { display: block; color: var(--muted); }
+/* Cantidad en cajas + unidades (campoCant) */
+.cu { display: inline-block; }
+.cu-campos { display: inline-flex; gap: .3rem; }
+.cu input { width: 4.2rem !important; text-align: right; }
+.cu small { display: block; color: var(--muted); }
+.cu:has(> input.invalido) .cu-campos input { border-color: var(--err); background: var(--err-bg); }
+.field .cu, .field .cu-campos { display: flex; }
+.field .cu { flex-direction: column; }
+.field .cu input { flex: 1; width: 100% !important; min-width: 0; }
+.tabla .num small, .despacho .num small { white-space: normal; }
+.despacho .num small { display: block; color: var(--muted); }
+.sol-items li { gap: .8rem; }
+.sol-items li > :last-child, .resumen-lista li > :last-child { text-align: right; }
+@media (max-width: 720px) {
+  .despacho .cu-campos { flex-direction: column; }
+  /* En tarjeta, las cajas van pegadas a su número y no al otro extremo */
+  .tabla td.num[data-label] { justify-content: flex-end; align-items: baseline; gap: .6rem; }
+  .tabla td.num[data-label]::before { margin-right: auto; }
+  .tabla td.num .cu { text-align: right; }
+}
 .stepper .mas-caja { width: auto; padding: 0 .55rem; font-size: .95rem; background: #fff7ed; color: var(--primary-dark); border-color: #fed7aa; }
 .zona { font-weight: 600; font-size: .72rem; color: #4338ca; background: #eef2ff; padding: .1rem .45rem; border-radius: 6px; vertical-align: middle; }
 .tabla-precios input { width: 6.5rem; text-align: right; }
@@ -466,7 +486,8 @@ fieldset.grupo legend small { font-weight: 400; color: var(--muted); }
 .modal.ancho { max-width: 980px; }
 .modal .tabla-wrap { overflow-x: auto; }
 @media (min-width: 721px) { .modal .tabla-wrap .tabla { min-width: 720px; } }
-.cl-nums { align-items: flex-end; }
+.cl-nums { align-items: flex-start; }
+.cl-nums .cl-dev { flex: 1 1 170px; }
 .cl-nums .field > span { min-height: 2.4em; display: flex; align-items: flex-end; }
 
 
@@ -519,6 +540,7 @@ fieldset.grupo legend small { font-weight: 400; color: var(--muted); }
 .trf-fila { display: flex; justify-content: space-between; align-items: center; gap: .8rem; padding: .45rem 0; border-bottom: 1px solid #e5e7eb; }
 .trf-fila small { display: block; color: var(--muted); }
 .trf-fila input { width: 5rem !important; text-align: center; flex: none; }
+.trf-fila .cu input { width: 4rem !important; text-align: right; }
 .chips-motivo { display: flex; flex-wrap: wrap; gap: .4rem; margin-bottom: .45rem; }
 .chips-motivo .chip-sm { min-height: 36px; }
 .regalia .regalia-motivo { color: inherit; }
