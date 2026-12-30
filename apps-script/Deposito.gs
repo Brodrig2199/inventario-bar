@@ -175,6 +175,92 @@ function actionDepositoAjuste_(ctx, d) {
   });
 }
 
+/** Bares abiertos (de eventos sin finalizar) que tienen producto. [{ bar, ev, ent }] */
+function baresConProducto_() {
+  const out = [];
+  Db.all('Bares').forEach(function (b) {
+    const ev = Db.byId('Eventos', b.evento_id);
+    if (!ev || ev.estado === 'FINALIZADO' || b.estado === 'CERRADO') return;
+    const ent = entregadoBar_(b.id);
+    if (Object.keys(ent).some(function (pid) { return ent[pid].cerradas > 0 || ent[pid].abiertas.length; })) out.push({ bar: b, ev: ev, ent: ent });
+  });
+  return out;
+}
+
+/**
+ * Deja TODO el depósito en 0 para arrancar de nuevo. Solo admin general.
+ * No borra nada: cada producto queda con su ajuste a 0 en el historial. Los productos, precios y eventos no cambian.
+ * data: { previo: true } → solo dice qué se pondría en 0
+ *       { vaciar_bares: bool, motivo? } vaciar_bares: lo que tienen los bares abiertos vuelve al depósito antes de ponerlo en 0
+ * Las jornadas en curso sin producto en los bares ni cierres vuelven a pedir su inventario inicial.
+ */
+function actionDepositoReiniciar_(ctx, d) {
+  requireAdmin_(ctx);
+  if (d.previo) {
+    return {
+      productos: actionDepositoStock_(ctx).productos.filter(function (p) { return p.total !== 0; }).length,
+      bares: baresConProducto_().map(function (x) { return { bar: x.bar.nombre, evento: x.ev.nombre }; })
+    };
+  }
+  return withLock_(function () {
+    const extra = textoLibre_(d.motivo, 200);
+    const motivo = 'Reinicio del inventario en 0' + (extra ? ' · ' + extra : '');
+    const ref = nextId_('REI');
+    const now = nowStr_();
+    const bares = d.vaciar_bares ? baresConProducto_() : [];
+
+    // 1) Revisar todo antes de escribir
+    bares.forEach(function (x) { sinTransferenciasPendientes_(x.ev.id); sinEnviosEnCamino_(x.ev.id); });
+
+    // 2) Lo que tienen los bares vuelve al depósito (sus regalías de la jornada se anulan: ya no hay de dónde descontarlas)
+    bares.forEach(function (x) {
+      const jid = jornadaActualId_(x.ev);
+      Db.all('Regalias').filter(function (r) { return r.bar_id === x.bar.id && r.jornada_id === jid && r.estado === 'ACTIVA'; }).forEach(function (r) {
+        Db.update('Regalias', r, { estado: 'ANULADA', anulado_por: ctx.email, anulado_nombre: ctx.nombre, anulado_en: now, motivo_anulacion: motivo });
+      });
+      const items = [], abiertas = [];
+      Object.keys(x.ent).forEach(function (pid) {
+        if (x.ent[pid].cerradas > 0) items.push({ producto_id: pid, cantidad: x.ent[pid].cerradas });
+        x.ent[pid].abiertas.forEach(function (b) { abiertas.push(b.id); });
+      });
+      moverInventarioBar_(ctx, { tipo: 'RETIRO', bar: x.bar, ev: x.ev, items: items, abiertas: abiertas, ref_tipo: 'REINICIO', ref_id: ref, motivo: motivo });
+    });
+
+    // 3) Depósito en 0: cerradas y botellas abiertas
+    const movs = [];
+    Db.all('Deposito').forEach(function (f) {
+      const c = Number(f.cantidad || 0);
+      if (c) movs.push({ tipo: 'AJUSTE', producto_id: f.producto_id, cerradas: -c, origen: 'DEPOSITO', destino: 'AJUSTE', ref_tipo: 'REINICIO', ref_id: ref, motivo: motivo });
+    });
+    const botellas = Db.all('BotellasAbiertas').filter(function (b) { return b.ubicacion === 'DEPOSITO' && b.estado === 'DISPONIBLE'; });
+    botellas.forEach(function (b) {
+      movs.push({ tipo: 'AJUSTE', producto_id: b.producto_id, fraccion: -Number(b.fraccion), botella_abierta_id: b.id, origen: 'DEPOSITO', destino: 'AJUSTE', ref_tipo: 'REINICIO', ref_id: ref, motivo: motivo });
+    });
+    const v = validarMovimientos_(movs);
+    botellas.forEach(function (b) { Db.update('BotellasAbiertas', b, { estado: 'BAJA', actualizado_en: now }); });
+    if (movs.length) escribirMovimientos_(ctx, movs, v.productos, v.nuevoSaldo);
+
+    // 4) Las jornadas en curso arrancan de nuevo, salvo las que tienen producto en bares o cierres hechos
+    const ocupados = {};
+    baresConProducto_().forEach(function (x) { ocupados[x.ev.id] = true; });
+    const reiniciadas = [];
+    Db.all('Eventos').forEach(function (ev) {
+      if (ev.estado === 'FINALIZADO') return;
+      const j = Db.byId('Jornadas', jornadaActualId_(ev));
+      const conCierre = Db.all('Cierres').some(function (c) { return c.jornada_id === j.id && c.estado === 'VIGENTE'; });
+      if (!ocupados[ev.id] && !conCierre) {
+        Db.update('Jornadas', j, { mov_desde: seqMov_(), inicio_id: '', inicio_en: '', inicio_por: '', inicio_nombre: '' });
+        if (ev.inicio_id && Number(j.orden) === 1) Db.update('Eventos', ev, { inicio_id: '', inicio_en: '', inicio_por: '', inicio_nombre: '' });
+        reiniciadas.push(ev.nombre + ' – ' + j.nombre);
+      }
+      bumpVersion_(ev.id);
+    });
+    bitacora_(ctx, 'INVENTARIO_REINICIADO', 'Deposito', ref, { movimientos: movs.length, bares_vaciados: bares.map(function (x) { return x.ev.nombre + ' – ' + x.bar.nombre; }), jornadas: reiniciadas, motivo: motivo });
+    bumpVersion_(null);
+    return { ref: ref, movimientos: movs.length, bares: bares.length, jornadas: reiniciadas };
+  });
+}
+
 /**
  * Historial de movimientos (más recientes primero).
  * data: { producto_id?, tipo?, evento_id?, bar_id?, desde?, hasta? (yyyy-MM-dd), limite? }

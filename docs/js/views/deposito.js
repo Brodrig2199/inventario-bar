@@ -1,13 +1,35 @@
 // Depósito: stock actual (incluye botellas abiertas), entradas, ajustes e historial.
 // El admin general puede modificar; el admin de evento solo consulta.
 import { call } from '../api.js';
-import { $, esc, render, toast, fmtNum, fmtFrac, fmtFecha, fmtMoney, fmtCajas, modal, isModalOpen, fraccionPicker } from '../ui.js';
+import { $, esc, render, toast, fmtNum, fmtFrac, fmtFecha, fmtMoney, fmtCajas, modal, isModalOpen, fraccionPicker, conBoton } from '../ui.js';
 
 const TIPO_MOV = {
   INICIAL: 'Inventario inicial', ENTRADA: 'Compra', AJUSTE: 'Ajuste', ASIGNACION: 'Asignación',
   REPOSICION: 'Reposición', DEVOLUCION: 'Devolución', REVERSO: 'Reverso'
 };
 const MOTIVOS = ['Conteo físico', 'Rotura', 'Producto vencido', 'Error de registro', 'Botella encontrada', 'Consumo interno'];
+
+/** Pone todo el inventario en 0 (solo admin general), con aviso de qué se afecta. */
+export async function reiniciarInventario(alTerminar) {
+  let r;
+  try { r = await call('deposito.reiniciar', { previo: true }); } catch (e) { return toast(e.message, 'err'); }
+  modal({
+    titulo: 'Poner todo el inventario en 0', peligro: true, submit: 'Poner todo en 0',
+    html: `
+      <p>${r.productos ? `El depósito queda en <strong>0</strong>: se vacían <strong>${r.productos}</strong> producto(s), incluidas las botellas abiertas.` : 'El depósito ya está en 0.'}
+        Sus productos, precios y eventos no se borran, y el historial se conserva.</p>
+      ${r.bares.length ? `<p class="alert alert-warn">Hay producto entregado en: <strong>${r.bares.map(b => `${esc(b.bar)} (${esc(b.evento)})`).join(', ')}</strong>.</p>
+        <label class="switch"><input type="checkbox" name="vaciar_bares"><span>Poner también esos bares en 0</span></label>
+        <p class="hint">Márquelo si quiere arrancar de cero en todo. Si no, esos bares siguen con lo que tienen. Sus regalías de la jornada se anulan.</p>` : ''}
+      <p class="muted">No se puede deshacer: para recuperar las cantidades hay que contarlas otra vez.</p>
+      <label class="field"><span>Nota (opcional)</span><input name="motivo" maxlength="200"></label>`,
+    async onSubmit(x) {
+      await call('deposito.reiniciar', { vaciar_bares: !!x.vaciar_bares, motivo: x.motivo });
+      toast('Inventario en 0. Ya puede poner el inventario inicial.', 'ok', 6000);
+      alTerminar();
+    }
+  });
+}
 
 export function vistaDeposito(state) {
   const editable = state.me.esAdmin;
@@ -23,6 +45,7 @@ export function vistaDeposito(state) {
           <p class="muted" id="actualizado"></p>
         </div>
         ${editable ? `<div class="toolbar" style="margin:0">
+          <button class="btn" id="reiniciar">Poner todo en 0</button>
           <button class="btn" id="historial">Historial</button>
           <button class="btn btn-primary" id="entrada">+ Registrar entrada</button>
         </div>` : '<span class="badge badge-info">Solo consulta</span>'}
@@ -96,6 +119,7 @@ export function vistaDeposito(state) {
   $('#tipo').addEventListener('change', e => { v.tipo = e.target.value; pintar(); });
   if (editable) {
     $('#entrada').addEventListener('click', () => formEntrada(v.productos, cargar));
+    $('#reiniciar').addEventListener('click', e => conBoton(e.currentTarget, () => reiniciarInventario(cargar)));
     $('#historial').addEventListener('click', () => verHistorial(null));
     $('#lista').addEventListener('click', e => {
       const aj = e.target.closest('[data-ajuste]');

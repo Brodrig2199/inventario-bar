@@ -63,6 +63,10 @@ En la tarjeta *Jornada actual* del evento, botón *Poner inventario inicial* (al
 - Es opcional: sin conteo, se toma lo que había en el depósito al abrir la jornada.
 - En *Ver todas las jornadas*, el enlace *Inventario* muestra el de cada jornada anterior.
 
+- **+ Agregar producto** (admin general): crea productos nuevos desde el mismo conteo, uno tras otro, con la cantidad que hay.
+- **Empezar en 0:** pone en 0 las casillas del conteo; nada cambia hasta tocar *Arrancar*.
+- **Poner todo en 0** (admin general, en Depósito o en esta pantalla): vacía el depósito y, si se marca, también los bares abiertos. No borra productos ni historial, y las jornadas en curso vuelven a pedir su inventario inicial (salvo las que ya tienen un bar cerrado o producto en los bares).
+
 ## 🔔 Notificaciones en el teléfono
 
 Saltan aunque la app esté cerrada: al administrador del evento cuando un bar pide o confirma que recibió, y al bar cuando su pedido va en camino o se rechaza.
@@ -233,6 +237,7 @@ Respuesta: `{ "ok": true, "data": … }` o `{ "ok": false, "error": "mensaje", "
 | `productos.toggle` | 2 | `{id, activo}` |
 | `deposito.stock` | 2 | Stock por producto: cerradas/unidades, botellas abiertas con su fracción, total. Admin general y admins de evento |
 | `deposito.entrada` | 2 | `{tipo: 'ENTRADA'\|'INICIAL', nota, items:[{producto_id, cantidad}]}`. Todo o nada |
+| `deposito.reiniciar` | 11 | Admin general. `{previo: true}` dice qué se afecta; `{vaciar_bares, motivo?}` deja todo el depósito en 0 con ajustes registrados |
 | `deposito.ajuste` | 2 | `modo`: `cantidad` (entero ±), `abierta_nueva`, `abierta_editar`, `abierta_baja`. Motivo obligatorio |
 | `movimientos.list` | 2 | Historial (más reciente primero), con filtros `producto_id`, `tipo`, `evento_id`, `bar_id`, `desde`, `hasta`, `limite` |
 | `eventos.list` | 3 | Eventos con conteo de bares, admins y cajeras. `{incluirFinalizados}` |

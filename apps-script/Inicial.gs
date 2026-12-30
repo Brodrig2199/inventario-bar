@@ -14,8 +14,10 @@ function inicioJornada_(ev, j) {
   return null;
 }
 
+/** ¿Se movió producto a los bares desde que la jornada empezó a medirse (al abrirla, contarla o reiniciar el inventario)? */
 function jornadaConEntregas_(j) {
-  return Db.all('Movimientos').some(function (m) { return m.jornada_id === j.id && m.evento_id === j.evento_id; });
+  const desde = ventanaJornada_(j).desde;
+  return Db.all('Movimientos').some(function (m) { return m.jornada_id === j.id && m.evento_id === j.evento_id && numMov_(m.id) > desde; });
 }
 
 /** Jornada pedida (del evento) o la actual. */
@@ -82,7 +84,7 @@ function actionInicialGet_(ctx, d) {
     confirmado: conteo,
     bloqueo: bloqueo,
     productos: bloqueo ? [] : actionDepositoStock_(ctx).productos.map(function (p) {
-      return { id: p.id, nombre: p.nombre, tipo: p.tipo, unidad: p.unidad, presentacion: p.presentacion, unidades_por_caja: p.unidades_por_caja,
+      return { id: p.id, nombre: p.nombre, categoria: p.categoria, tipo: p.tipo, unidad: p.unidad, presentacion: p.presentacion, unidades_por_caja: p.unidades_por_caja,
         cantidad: p.cantidad, abiertas: p.abiertas.map(function (b) { return b.fraccion; }) };
     }),
     balance: conteo || bloqueo ? balanceJornada_(ev, j) : []

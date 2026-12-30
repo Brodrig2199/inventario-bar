@@ -107,9 +107,14 @@ export function vistaProductos() {
   return { refresh: c => { if (c.includes('global') && !isModalOpen()) cargar(); } };
 }
 
-function formProducto(p, todos, alGuardar) {
+/**
+ * Crear o editar un producto. opts (al crear desde el inventario inicial): { conCantidad: pide cuántas hay, varios: permite
+ * "Guardar y agregar otro", base: datos que se repiten, hechos: nombres ya agregados }. alGuardar(producto, cantidad)
+ */
+export function formProducto(p, todos, alGuardar, opts = {}) {
   const esNuevo = !p;
-  p = p || { tipo: 'UNIDAD', activo: true, unidades_por_caja: 24, unidades_por_venta: 1 };
+  let otro = false;
+  p = p || { tipo: 'UNIDAD', activo: true, unidades_por_caja: 24, unidades_por_venta: 1, ...opts.base };
   const categorias = [...new Set(todos.map(x => x.categoria).filter(Boolean))].sort();
   const calc = tragosCalc(Number(p.onzas), Number(p.oz_por_trago));
   const manual = p.tipo === 'BOTELLA' && calc !== '' && Number(p.tragos_por_botella) !== calc;
@@ -119,6 +124,7 @@ function formProducto(p, todos, alGuardar) {
     titulo: esNuevo ? 'Nuevo producto' : `Editar: ${p.nombre}`,
     ancho: 'ancho',
     html: `
+      ${opts.hechos?.length ? `<p class="hint">✔ Agregados: <strong>${opts.hechos.map(esc).join(', ')}</strong></p>` : ''}
       <div class="row2">
         <label class="field"><span>Nombre</span><input name="nombre" required maxlength="80" value="${val('nombre')}" placeholder="Ej. Grey Goose Vodka"></label>
         <label class="field"><span>Categoría</span><input name="categoria" list="cats" maxlength="40" value="${val('categoria')}" placeholder="Licor, Cerveza, Sin alcohol…">
@@ -157,6 +163,10 @@ function formProducto(p, todos, alGuardar) {
         <p class="hint" id="botella-hint"></p>
       </div>
 
+      ${opts.conCantidad ? `<div data-sec="UNIDAD BOTELLA"><label class="field"><span>¿Cuántas hay ahora en el depósito?</span>
+        <input name="cantidad_inicial" type="number" min="0" step="1" inputmode="numeric" value="0" required>
+        <small>Unidades o botellas cerradas, no cajas. Se guarda al arrancar el inventario.</small></label></div>` : ''}
+
       <fieldset class="grupo">
         <legend>Empaque y costo <small>(solo lo ve el administrador general)</small></legend>
         <div class="row3">
@@ -167,8 +177,14 @@ function formProducto(p, todos, alGuardar) {
         </div>
         <p class="hint" id="costo-hint"></p>
       </fieldset>`,
-    submit: esNuevo ? 'Crear producto' : 'Guardar cambios',
+    submit: opts.varios ? 'Guardar y terminar' : esNuevo ? 'Crear producto' : 'Guardar cambios',
     onOpen(form) {
+      if (opts.varios) {
+        const fin = $('.modal-foot [type=submit]', form);
+        fin.insertAdjacentHTML('beforebegin', '<button type="submit" class="btn" data-otro>Guardar y agregar otro</button>');
+        fin.addEventListener('click', () => { otro = false; });
+        $('[data-otro]', form).addEventListener('click', () => { otro = true; });
+      }
       let tragosEditado = manual;
       const f = n => form.elements[n];
       const tipo = () => form.querySelector('[name=tipo]:checked').value;
@@ -221,9 +237,14 @@ function formProducto(p, todos, alGuardar) {
       aplicarTipo();
     },
     async onSubmit(datos) {
-      const r = await call('productos.save', { ...datos, id: p.id });
+      const { cantidad_inicial: cantidad, ...campos } = datos;
+      const r = await call('productos.save', { ...campos, id: p.id });
       toast(esNuevo ? `Producto "${r.nombre}" creado` : 'Cambios guardados', 'ok');
-      alGuardar();
+      alGuardar(r, Number(cantidad) || 0);
+      if (otro) {
+        formProducto(null, [...todos, r], alGuardar, { ...opts, hechos: [...(opts.hechos || []), r.nombre],
+          base: { tipo: r.tipo, categoria: r.categoria, unidad: r.unidad, unidades_por_caja: r.unidades_por_caja } });
+      }
     }
   });
 }

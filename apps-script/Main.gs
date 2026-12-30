@@ -21,6 +21,7 @@ function routes_() {
   'deposito.stock': actionDepositoStock_,
   'deposito.entrada': actionDepositoEntrada_,
   'deposito.ajuste': actionDepositoAjuste_,
+  'deposito.reiniciar': actionDepositoReiniciar_,
   'movimientos.list': actionMovimientosList_,
   // Etapa 3
   'eventos.list': actionEventosList_,

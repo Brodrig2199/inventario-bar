@@ -1,12 +1,15 @@
 // Inventario inicial de una jornada (la actual si no se indica): contar el depósito, corregir y arrancar. Admin general o del evento.
 import { call } from '../api.js';
-import { $, $$, esc, render, toast, fmtNum, fmtFrac, fmtCajas, fmtFecha, modal, isModalOpen, borrador } from '../ui.js';
+import { $, $$, esc, render, toast, fmtNum, fmtFrac, fmtCajas, fmtFecha, modal, isModalOpen, borrador, conBoton } from '../ui.js';
+import { formProducto } from './productos.js';
+import { reiniciarInventario } from './deposito.js';
 
 export function vistaInicial(state, eventoId, jornadaId = '') {
   document.getElementById('ctx-label').textContent = 'Inventario inicial';
   let clave = '';
   let d = null;
   let contando = false;
+  const nuevos = new Set(); // agregados desde esta pantalla: se muestran de primeros
   render('<section class="page" id="pg"><div class="tabla-vacia">Cargando…</div></section>');
   const pg = $('#pg');
   const volver = `<a class="back-link" href="#/${state.me.esAdmin ? 'eventos' : 'evento'}/${esc(eventoId)}">‹ Evento</a>`;
@@ -32,19 +35,21 @@ export function vistaInicial(state, eventoId, jornadaId = '') {
       <h1>Inventario inicial</h1>
       <p class="muted" style="margin-top:0">${esc(d.evento.nombre)} · <strong>${esc(d.jornada.nombre)}</strong> · Escriba lo que <strong>realmente hay</strong> en el depósito. Si algo no coincide, la app registra la diferencia sola.</p>
       ${d.confirmado ? `<p class="alert alert-warn">Está corrigiendo el inventario que confirmó ${esc(d.confirmado.nombre)} (${esc(fmtFecha(d.confirmado.en))}).</p>` : ''}
+      <div class="toolbar"><div class="grow">${d.productos.length ? '<input type="search" id="q" placeholder="Buscar producto" aria-label="Buscar producto">' : ''}</div>
+        ${d.productos.length ? '<button class="btn" id="ceros">Empezar en 0</button>' : ''}
+        ${state.me.esAdmin ? '<button class="btn btn-primary" id="agregar">+ Agregar producto</button>' : ''}</div>
       ${d.productos.length ? `
-      <div class="toolbar"><div class="grow"><input type="search" id="q" placeholder="Buscar producto" aria-label="Buscar producto"></div></div>
       <div class="tabla-wrap"><table class="tabla">
         <thead><tr><th>Producto</th><th class="num">La app dice</th><th class="num">Hay en realidad</th><th class="num">Diferencia</th></tr></thead>
-        <tbody>${d.productos.map(p => `
+        <tbody>${[...d.productos].sort((a, b) => nuevos.has(b.id) - nuevos.has(a.id)).map(p => `
           <tr data-id="${esc(p.id)}" data-q="${esc(p.nombre.toLowerCase())}">
-            <td class="td-main"><strong>${esc(p.nombre)}</strong><small>${detalle(p)}${p.abiertas.length ? ` · además abiertas: ${p.abiertas.map(fmtFrac).join(', ')}` : ''}</small></td>
+            <td class="td-main"><strong>${esc(p.nombre)}</strong>${nuevos.has(p.id) ? ' <span class="badge badge-info">Nuevo</span>' : ''}<small>${detalle(p)}${p.abiertas.length ? ` · además abiertas: ${p.abiertas.map(fmtFrac).join(', ')}` : ''}</small></td>
             <td class="num" data-label="La app dice">${fmtNum(p.cantidad)}${fmtCajas(p.cantidad, p.unidades_por_caja) ? ` <small>${fmtCajas(p.cantidad, p.unidades_por_caja)}</small>` : ''}</td>
             <td class="num" data-label="Hay en realidad"><input class="cant" type="number" min="0" step="1" inputmode="numeric" value="${esc(valor(p))}" aria-label="Cantidad real de ${esc(p.nombre)}"></td>
             <td class="num" data-label="Diferencia" data-dif></td>
           </tr>`).join('')}</tbody>
       </table></div>
-      <p class="muted">Ponga 0 si no hay. ${state.me.esAdmin ? 'Las botellas abiertas se corrigen en <a href="#/deposito">Depósito</a>. ¿Falta un producto? Créelo en <a href="#/productos">Productos</a>.'
+      <p class="muted">Ponga 0 si no hay. ${state.me.esAdmin ? 'Las botellas abiertas se corrigen en <a href="#/deposito">Depósito</a>. Los productos se editan en <a href="#/productos">Productos</a>.'
         : 'Si falta un producto o hay que corregir una botella abierta, avise al administrador general.'}</p>
       <div class="sticky-foot"><span id="pie"></span>
         <span>${d.confirmado ? '<button class="btn" id="cancelar">Cancelar</button> ' : ''}<button class="btn btn-primary" id="arrancar">Arrancar con este inventario</button></span></div>`
@@ -74,6 +79,10 @@ export function vistaInicial(state, eventoId, jornadaId = '') {
     $('#arrancar').disabled = !!malos;
   }
 
+  const guardarBorrador = () => borrador.set(clave, Object.fromEntries(leer().filter(x => x.texto !== String(x.p.cantidad)).map(x => [x.p.id, { sistema: x.p.cantidad, valor: x.texto }])));
+
+  pg.addEventListener('focusin', e => { if (e.target.classList.contains('cant')) e.target.select(); });
+
   pg.addEventListener('input', e => {
     if (e.target.id === 'q') {
       const q = e.target.value.trim().toLowerCase();
@@ -82,12 +91,27 @@ export function vistaInicial(state, eventoId, jornadaId = '') {
     }
     if (!e.target.classList.contains('cant')) return;
     recalcular();
-    borrador.set(clave, Object.fromEntries(leer().filter(x => x.texto !== String(x.p.cantidad)).map(x => [x.p.id, { sistema: x.p.cantidad, valor: x.texto }])));
+    guardarBorrador();
   });
 
   pg.addEventListener('click', e => {
     if (e.target.id === 'corregir') { contando = true; pintarConteo(); }
     if (e.target.id === 'cancelar') { contando = false; borrador.del(clave); pintarBalance(); }
+    if (e.target.id === 'reiniciar') conBoton(e.target, () => reiniciarInventario(() => { borrador.del(clave); cargar(); }));
+    if (e.target.id === 'ceros') {
+      $$('.cant', pg).forEach(i => { i.value = 0; });
+      recalcular();
+      guardarBorrador();
+      toast('Todo en 0. Escriba lo que sí hay; se guarda al tocar "Arrancar".', 'ok', 5000);
+    }
+    if (e.target.id === 'agregar') {
+      formProducto(null, d.productos, (p, cantidad) => {
+        if (p.tipo === 'SERVICIO') return toast(`"${p.nombre}" no lleva inventario: no aparece en este conteo.`, 'ok', 6000);
+        nuevos.add(p.id);
+        borrador.set(clave, { ...borrador.get(clave), [p.id]: { sistema: 0, valor: String(cantidad) } });
+        cargar();
+      }, { conCantidad: true, varios: true });
+    }
     if (e.target.id !== 'arrancar') return;
     const f = leer();
     const cambios = f.filter(x => x.n !== x.p.cantidad);
@@ -117,7 +141,7 @@ export function vistaInicial(state, eventoId, jornadaId = '') {
     pg.innerHTML = `${volver}
       <div class="page-head"><div><h1>Inventario inicial</h1>
         <p class="muted">${esc(d.evento.nombre)} · <strong>${esc(d.jornada.nombre)}</strong> · ${d.confirmado ? `Confirmado por <strong>${esc(d.confirmado.nombre)}</strong> · ${esc(fmtFecha(d.confirmado.en))}` : 'No se confirmó un conteo: se toma lo que había en el depósito al abrir la jornada.'}</p></div>
-        ${d.bloqueo ? '' : '<button class="btn" id="corregir">Corregir</button>'}</div>
+        <span>${state.me.esAdmin && !d.jornada.cerrada ? '<button class="btn" id="reiniciar">Poner todo en 0</button> ' : ''}${d.bloqueo ? '' : '<button class="btn" id="corregir">Corregir</button>'}</span></div>
       ${d.bloqueo ? `<p class="hint">${esc(d.bloqueo)}</p>` : ''}
       <div class="tabla-wrap">${d.balance.length ? `<table class="tabla">
         <thead><tr><th>Producto</th><th class="num">Arrancó con</th><th class="num">Entró</th><th class="num">Consumido</th><th class="num">En bares</th>${otros ? '<th class="num">Otros</th>' : ''}<th class="num">${fin ? 'Quedó' : 'En depósito'}</th></tr></thead>
