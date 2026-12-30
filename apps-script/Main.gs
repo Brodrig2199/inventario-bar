@@ -41,6 +41,7 @@ function routes_() {
   'solicitudes.listar': actionSolicitudesListar_,
   'solicitudes.resumen': actionSolicitudesResumen_,
   'solicitudes.despachar': actionSolicitudesDespachar_,
+  'solicitudes.recibir': actionSolicitudesRecibir_,
   'solicitudes.rechazar': actionSolicitudesRechazar_,
   'solicitudes.cancelar': actionSolicitudesCancelar_,
   // Etapa 5

@@ -151,6 +151,7 @@ function actionEventosEstado_(ctx, d) {
     if (estado === ev.estado) return limpio_(ev);
     if (estado === 'FINALIZADO') {
       sinTransferenciasPendientes_(ev.id);
+      sinEnviosEnCamino_(ev.id);
       const pendientes = Db.all('Bares').filter(function (b) {
         if (b.evento_id !== ev.id || b.estado === 'CERRADO') return false;
         const ent = entregadoBar_(b.id);

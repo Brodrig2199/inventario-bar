@@ -349,7 +349,8 @@ h2.cat { font-size: .85rem; text-transform: uppercase; letter-spacing: .05em; co
   display: flex; flex-direction: column; gap: .4rem; border-left: 5px solid #d1d5db; }
 .sol-cola .sol-card { margin-bottom: 0; }
 .sol-pendiente { border-left-color: #f59e0b; }
-.sol-despachada { border-left-color: var(--ok); }
+.sol-en_camino { border-left-color: var(--info); }
+.sol-recibida, .sol-despachada { border-left-color: var(--ok); }
 .sol-rechazada { border-left-color: var(--err); }
 .sol-cancelada { opacity: .7; }
 .sol-head { display: flex; justify-content: space-between; align-items: center; gap: .5rem; }

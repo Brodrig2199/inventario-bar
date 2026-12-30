@@ -1,9 +1,23 @@
 /**
  * SOLICITUDES DE REPOSICIÓN (tipo comanda)
- * Cajera pide → admin del evento despacha (puede cambiar cantidades) o rechaza.
- * Estados: PENDIENTE → DESPACHADA | RECHAZADA | CANCELADA (la cajera la anula antes de que la atiendan).
- * Lo despachado se registra como REPOSICION: sale del depósito y suma a lo entregado al bar.
+ * Cajera pide → admin del evento aprueba y envía (puede mandar menos de lo pedido) o rechaza → el bar confirma que recibió.
+ * Estados: PENDIENTE → EN_CAMINO → RECIBIDA, o PENDIENTE → RECHAZADA | CANCELADA (la cajera la anula antes de que la atiendan).
+ * DESPACHADA = despachos anteriores a la confirmación del bar; cuentan como terminados.
+ * Lo enviado se registra como REPOSICION al aprobar: sale del depósito y suma a lo entregado al bar. Por eso el bar no se
+ * puede cerrar con envíos sin confirmar.
  */
+const ESTADOS_ENVIADA = ['EN_CAMINO', 'RECIBIDA', 'DESPACHADA'];
+
+/** Envíos que un bar todavía no confirma. */
+function enCaminoBar_(barId) {
+  return Db.all('Solicitudes').filter(function (s) { return s.bar_id === barId && s.estado === 'EN_CAMINO'; }).length;
+}
+
+/** Para cambiar de jornada o finalizar no puede quedar mercancía sin confirmar. */
+function sinEnviosEnCamino_(eventoId) {
+  const n = Db.all('Solicitudes').filter(function (s) { return s.evento_id === eventoId && s.estado === 'EN_CAMINO'; }).length;
+  if (n) throw new AppError('Hay ' + n + ' envío(s) en camino sin confirmar. El bar debe marcarlos como recibidos (o hágalo usted en el panel del evento).', 'VALIDATION');
+}
 
 function detalleSolicitudes_(ids) {
   const set = {};
@@ -15,6 +29,7 @@ function detalleSolicitudes_(ids) {
     const p = prods[d.producto_id] || {};
     set[d.solicitud_id].push({
       producto_id: d.producto_id, nombre: p.nombre || d.producto_id, tipo: p.tipo, unidad: p.unidad, presentacion: p.presentacion,
+      unidades_por_caja: Number(p.unidades_por_caja) || 1,
       cant_pedida: Number(d.cant_pedida), cant_despachada: d.cant_despachada === '' ? null : Number(d.cant_despachada)
     });
   });
@@ -25,7 +40,7 @@ function solicitudPublica_(s, detalle, bares) {
   const o = limpio_(s);
   o.bar_nombre = bares[s.bar_id] || s.bar_id;
   o.items = detalle[s.id] || [];
-  o.parcial = s.estado === 'DESPACHADA' && o.items.some(function (i) { return i.cant_despachada !== i.cant_pedida; });
+  o.parcial = ESTADOS_ENVIADA.indexOf(s.estado) !== -1 && o.items.some(function (i) { return i.cant_despachada !== i.cant_pedida; });
   return o;
 }
 
@@ -67,7 +82,7 @@ function actionSolicitudesCrear_(ctx, d) {
 /**
  * Lista solicitudes.
  * data: { bar_id } (cajera de ese bar o admin del evento) | { evento_id } (admin del evento)
- *       estado? , limite? (atendidas más recientes; las pendientes siempre vienen todas)
+ *       estado? , limite? (atendidas más recientes; las pendientes y las que van en camino siempre vienen todas)
  * Para admins incluye `deposito`: stock disponible por producto y botellas abiertas (para decidir el despacho).
  */
 function actionSolicitudesListar_(ctx, d) {
@@ -90,16 +105,20 @@ function actionSolicitudesListar_(ctx, d) {
   const limite = Math.min(Number(d.limite) || 30, 200);
   const todas = Db.all('Solicitudes').filter(filtro);
   const pendientes = todas.filter(function (s) { return s.estado === 'PENDIENTE'; });
-  const atendidas = todas.filter(function (s) { return s.estado !== 'PENDIENTE' && s.jornada_id === jActual; })
-    .sort(function (a, b) { return String(b.atendido_en || b.solicitado_en).localeCompare(String(a.atendido_en || a.solicitado_en)); })
+  const enCamino = todas.filter(function (s) { return s.estado === 'EN_CAMINO'; });
+  const ultima = function (s) { return String(s.recibido_en || s.atendido_en || s.solicitado_en); };
+  const atendidas = todas.filter(function (s) { return s.estado !== 'PENDIENTE' && s.estado !== 'EN_CAMINO' && s.jornada_id === jActual; })
+    .sort(function (a, b) { return ultima(b).localeCompare(ultima(a)); })
     .slice(0, limite);
-  const lista = pendientes.concat(atendidas);
+  const lista = pendientes.concat(enCamino, atendidas);
   const detalle = detalleSolicitudes_(lista.map(function (s) { return s.id; }));
   const bares = {};
   Db.all('Bares').forEach(function (b) { bares[b.id] = b.nombre; });
 
   const out = {
     pendientes: pendientes.sort(function (a, b) { return String(a.solicitado_en).localeCompare(String(b.solicitado_en)); })
+      .map(function (s) { return solicitudPublica_(s, detalle, bares); }),
+    en_camino: enCamino.sort(function (a, b) { return String(a.atendido_en).localeCompare(String(b.atendido_en)); })
       .map(function (s) { return solicitudPublica_(s, detalle, bares); }),
     atendidas: atendidas.map(function (s) { return solicitudPublica_(s, detalle, bares); }),
     serverTime: nowStr_()
@@ -130,19 +149,20 @@ function solicitudPendiente_(id) {
   const s = Db.byId('Solicitudes', id);
   if (!s) throw new AppError('Solicitud no encontrada.', 'NOT_FOUND');
   if (s.estado !== 'PENDIENTE') {
-    throw new AppError('Esta solicitud ya fue ' + s.estado.toLowerCase() + (s.atendido_nombre ? ' por ' + s.atendido_nombre : '') + '.', 'YA_ATENDIDA');
+    throw new AppError('Esta solicitud ya fue ' + (ESTADOS_ENVIADA.indexOf(s.estado) !== -1 ? 'despachada' : s.estado.toLowerCase()) + (s.atendido_nombre ? ' por ' + s.atendido_nombre : '') + '.', 'YA_ATENDIDA');
   }
   return s;
 }
 
 /**
- * Despacho. data: { id, items:[{producto_id, cantidad}], abiertas:[botella_id], nota }
+ * Aprobar y enviar. data: { id, items:[{producto_id, cantidad}], abiertas:[botella_id], nota }
  * Las cantidades pueden diferir de lo pedido (incluso 0 en alguna línea).
  */
 function actionSolicitudesDespachar_(ctx, d) {
   return withLock_(function () {
     const s = solicitudPendiente_(d.id);
     requireAdminEvento_(ctx, s.evento_id);
+    if (Db.headers('Solicitudes').indexOf('recibido_en') === -1) throw new AppError('Faltan columnas en Solicitudes. Ejecute setup() en Apps Script.', 'CONFIG');
     const o = barOperable_(s.bar_id);
     const lineas = Db.all('SolicitudDetalle').filter(function (x) { return x.solicitud_id === s.id; });
     const cant = {};
@@ -166,11 +186,30 @@ function actionSolicitudesDespachar_(ctx, d) {
       Db.update('SolicitudDetalle', l, { cant_despachada: Number(it.cantidad) });
     });
     Db.update('Solicitudes', s, {
-      estado: 'DESPACHADA', atendido_por: ctx.email, atendido_nombre: ctx.nombre, atendido_en: nowStr_(),
+      estado: 'EN_CAMINO', atendido_por: ctx.email, atendido_nombre: ctx.nombre, atendido_en: nowStr_(),
       nota_despacho: String(d.nota || '').trim().slice(0, 300)
     });
     bumpVersion_(s.evento_id);
-    return { id: s.id, estado: 'DESPACHADA' };
+    return { id: s.id, estado: 'EN_CAMINO' };
+  });
+}
+
+/**
+ * El bar confirma que recibió el envío (el admin del evento puede hacerlo por él). No mueve inventario.
+ * data: { id, nota? }  nota = algo que no llegó bien; la ve el administrador.
+ */
+function actionSolicitudesRecibir_(ctx, d) {
+  return withLock_(function () {
+    const s = Db.byId('Solicitudes', d.id);
+    if (!s) throw new AppError('Solicitud no encontrada.', 'NOT_FOUND');
+    requireAccesoBar_(ctx, s.bar_id);
+    if (s.estado === 'RECIBIDA') throw new AppError('Este envío ya lo confirmó ' + s.recibido_nombre + '.', 'YA_ATENDIDA');
+    if (s.estado !== 'EN_CAMINO') throw new AppError('Esta solicitud no está en camino.', 'VALIDATION');
+    Db.update('Solicitudes', s, {
+      estado: 'RECIBIDA', recibido_por: ctx.email, recibido_nombre: ctx.nombre, recibido_en: nowStr_(), nota_recepcion: textoLibre_(d.nota, 300)
+    });
+    bumpVersion_(s.evento_id);
+    return { id: s.id, estado: 'RECIBIDA' };
   });
 }
 

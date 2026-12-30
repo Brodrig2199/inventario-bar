@@ -33,7 +33,8 @@ const SCHEMA = {
     'origen', 'destino', 'evento_id', 'bar_id', 'ref_tipo', 'ref_id', 'motivo', 'usuario_email', 'usuario_nombre',
     'costo_unitario', 'jornada_id'],
   Solicitudes: ['id', 'evento_id', 'bar_id', 'estado', 'nota', 'solicitado_por', 'solicitado_nombre', 'solicitado_en',
-    'atendido_por', 'atendido_nombre', 'atendido_en', 'motivo_rechazo', 'nota_despacho', 'jornada_id'],
+    'atendido_por', 'atendido_nombre', 'atendido_en', 'motivo_rechazo', 'nota_despacho', 'jornada_id',
+    'recibido_por', 'recibido_nombre', 'recibido_en', 'nota_recepcion'],
   SolicitudDetalle: ['solicitud_id', 'producto_id', 'cant_pedida', 'cant_despachada'],
   // Entre bares del mismo evento. iniciada: ORIGEN (envía) | DESTINO (pide). estado: PENDIENTE | RECIBIDA | RECHAZADA | CANCELADA
   Transferencias: ['id', 'evento_id', 'jornada_id', 'bar_origen_id', 'bar_destino_id', 'iniciada', 'estado', 'nota',
@@ -63,7 +64,7 @@ const SCHEMA = {
 };
 
 /** Columnas que se guardan como texto plano (evita que Sheets convierta ids/fechas). */
-const TEXT_COL_RE = /^(id|.*_id|fecha|.*_en|email|.*_por|clave|dev_fracciones|.*_json|efectivo_desglose|persona|codigo|nota|motivo|motivo_.*|nombre|.*_nombre|lugar|zona|presentacion)$/;
+const TEXT_COL_RE = /^(id|.*_id|fecha|.*_en|email|.*_por|clave|dev_fracciones|.*_json|efectivo_desglose|persona|codigo|nota|nota_.*|motivo|motivo_.*|nombre|.*_nombre|lugar|zona|presentacion)$/;
 
 /** Textos libres que Sheets pudo convertir en fecha ("Viernes 04/12") antes de guardarse como texto: setup() los repara. */
 const TEXTO_LIBRE_RE = /^(nombre|.*_nombre|lugar|zona|presentacion)$/;

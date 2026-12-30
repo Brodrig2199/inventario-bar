@@ -89,7 +89,7 @@ export function beep() {
 export const ESTADO_BADGE = {
   ACTIVO: 'ok', PLANIFICADO: 'info', FINALIZADO: 'muted',
   ABIERTO: 'ok', CERRADO: 'muted',
-  PENDIENTE: 'warn', DESPACHADA: 'ok', PARCIAL: 'info', RECHAZADA: 'err', CANCELADA: 'muted', RECIBIDA: 'ok'
+  PENDIENTE: 'warn', DESPACHADA: 'ok', EN_CAMINO: 'info', PARCIAL: 'info', RECHAZADA: 'err', CANCELADA: 'muted', RECIBIDA: 'ok'
 };
 export function badge(estado, texto = estado) {
   return `<span class="badge badge-${ESTADO_BADGE[estado] || 'info'}">${esc(texto)}</span>`;

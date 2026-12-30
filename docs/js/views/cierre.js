@@ -230,6 +230,7 @@ export function vistaCierre(state, barId) {
       </div>
       ${g.solicitudes_pendientes ? `<p class="alert alert-warn">Hay ${g.solicitudes_pendientes} solicitud(es) pendiente(s) de este bar. Despáchelas o rechácelas antes de cerrar.</p>` : ''}
 
+      ${g.envios_en_camino ? `<p class="alert alert-warn">Hay ${g.envios_en_camino} envío(s) en camino que este bar no ha confirmado. Márquelos como recibidos en el <a href="#/evento/${esc(g.evento.id)}">panel del evento</a> antes de cerrar.</p>` : ''}
       ${g.transferencias_pendientes ? `<p class="alert alert-warn">Hay ${g.transferencias_pendientes} transferencia(s) con otro bar sin confirmar. Confírmelas o rechácelas en el <a href="#/evento/${esc(g.evento.id)}">panel del evento</a> antes de cerrar.</p>` : ''}
 
       <h2>1. Conteo de lo devuelto</h2>
@@ -277,7 +278,7 @@ export function vistaCierre(state, barId) {
 
       <div class="sticky-foot">
         <span id="total-pie"></span>
-        <button class="btn btn-primary" id="revisar" ${g.solicitudes_pendientes || g.transferencias_pendientes ? 'disabled' : ''}>Revisar y cerrar</button>
+        <button class="btn btn-primary" id="revisar" ${g.solicitudes_pendientes || g.envios_en_camino || g.transferencias_pendientes ? 'disabled' : ''}>Revisar y cerrar</button>
       </div>`;
     if (Object.keys(cj.desglose || {}).length) $('#desglose').hidden = false;
     recalcular();
@@ -436,7 +437,7 @@ export function vistaCierre(state, barId) {
     const cj = calcularCaja(v.caja, contado);
     $('#total-pie').innerHTML = `Contado: <strong>${fmtMoney(contado)}</strong>${credito ? ` · Crédito ${fmtMoney(r2(credito))}` : ''}${cj.reportado === null ? ''
       : ` · Caja ${fmtMoney(cj.reportado)} · <span class="${cj.diferencia < 0 ? 'neg' : cj.diferencia > 0 ? 'pos' : ''}">${cj.diferencia < 0 ? 'Faltan' : cj.diferencia > 0 ? 'Sobran' : 'Cuadra'} ${cj.diferencia ? fmtMoney(Math.abs(cj.diferencia)) : ''}</span>`}`;
-    $('#revisar').disabled = errores > 0 || !!v.data.solicitudes_pendientes || !!v.data.transferencias_pendientes;
+    $('#revisar').disabled = errores > 0 || !!v.data.solicitudes_pendientes || !!v.data.envios_en_camino || !!v.data.transferencias_pendientes;
   }
 
   const pg = $('#pg');

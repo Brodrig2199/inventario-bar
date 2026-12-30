@@ -86,8 +86,8 @@ Sirve para probar y mostrar todo el flujo **sin tener todavía los correos del p
 
 Ejemplo de prueba completa:
 1. Como *Cajera 1* → *Pedir suministros*.
-2. Como *Admin de evento* → *Despachar*.
-3. De nuevo como *Cajera 1* → la ve despachada.
+2. Como *Admin de evento* → ajuste la cantidad si no tiene todo → *Aprobar y enviar*.
+3. De nuevo como *Cajera 1* → la ve *En camino* → *Ya lo recibí*.
 4. Como *Admin de evento* → *Cerrar bar* (conteo, cortesías y caja).
 5. Con su cuenta → *Informes*.
 
@@ -239,6 +239,7 @@ Respuesta: `{ "ok": true, "data": … }` o `{ "ok": false, "error": "mensaje", "
 | `solicitudes.listar` | 4 | `{bar_id}` (cajera o admin) o `{evento_id}` (admin del evento). Pendientes (todas, más antiguas primero) + atendidas recientes. Los admins reciben además el stock del depósito |
 | `solicitudes.resumen` | 4 | Pendientes por evento (para los avisos del inicio) |
 | `solicitudes.despachar` | 4 | Admin del evento: `{id, items:[{producto_id, cantidad}], abiertas:[botella_id], nota}`. Puede despachar distinto de lo pedido; se registra como `REPOSICION` |
+| `solicitudes.recibir` | 10 | Cajera del bar (o admin del evento): `{id, nota?}`. EN_CAMINO → RECIBIDA; no mueve inventario |
 | `solicitudes.rechazar` | 4 | `{id, motivo}` |
 | `solicitudes.cancelar` | 4 | La cajera anula su propia solicitud mientras está pendiente |
 | `cierres.preview` | 5–7 | Admin del evento: `{bar_id, conteo:{producto_id:{cerradas, fracciones, merma, botellas_completas, vendidos}}, consumos:[{tipo, persona, producto_id, cantidad, medida}], caja:{fondo, efectivo \| efectivo_desglose, tarjeta, yappy, movil_pago, gastos:[{concepto, monto}]}}`. Calcula sin guardar |
@@ -296,6 +297,8 @@ Todo esto lo hace el **admin general** desde *Administración → Eventos y bare
   - El pedido a medio armar se guarda en el teléfono por si se cierra la app.
   - En *Mis solicitudes* ve el estado. Cuando la despachan o rechazan recibe un aviso (con sonido y vibración si lo activó), sin recargar.
   - Puede cancelar una solicitud mientras siga pendiente.
+  - Lo aprobado le aparece *En camino*, con la cantidad que le mandan si es menos de lo pedido. Al llegar toca *Ya lo recibí* (con nota si algo no llegó bien) y el administrador recibe el aviso.
+  - El inventario sale del depósito al aprobar. Un bar no se puede cerrar con envíos sin confirmar.
 - **Admin de evento:** en su panel, *Solicitudes pendientes* se actualiza sola cada 10–15 s.
   - Cuando llega una nueva: aviso, tarjeta resaltada, contador en la pestaña del navegador `(2) Inventario Bar` y sonido si activó 🔔.
   - Cada línea muestra lo pedido y el stock del depósito; la cantidad a despachar se puede cambiar (en rojo si supera el stock).

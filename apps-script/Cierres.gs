@@ -318,6 +318,9 @@ function actionCierresConfirmar_(ctx, d) {
     const pend = Db.all('Solicitudes').filter(function (s) { return s.bar_id === bar.id && s.estado === 'PENDIENTE'; }).length;
     if (pend) throw new AppError(bar.nombre + ' tiene ' + pend + ' solicitud(es) pendiente(s). Despáchelas o rechácelas antes de cerrar.', 'VALIDATION');
 
+    const camino = enCaminoBar_(bar.id);
+    if (camino) throw new AppError(bar.nombre + ' tiene ' + camino + ' envío(s) en camino sin confirmar. Márquelos como recibidos antes de cerrar.', 'VALIDATION');
+
     const trf = transferenciasPendientes_(bar.id);
     if (trf) throw new AppError(bar.nombre + ' tiene ' + trf + ' transferencia(s) con otro bar sin confirmar. Confírmelas o rechácelas antes de cerrar.', 'VALIDATION');
 
@@ -525,6 +528,7 @@ function actionCierresGet_(ctx, d) {
     precios: (function (pr) { Object.keys(pr).forEach(function (k) { delete pr[k].origen; }); return pr; })(preciosResueltos_(bar.evento_id, bar.id)),
     historial: todos.map(function (c) { return limpio_(c); }),
     solicitudes_pendientes: pend,
+    envios_en_camino: esActual ? enCaminoBar_(bar.id) : 0,
     transferencias_pendientes: esActual ? transferenciasPendientes_(bar.id) : 0,
     regalias: esActual && bar.estado !== 'CERRADO'
       ? regaliasComoConsumos_(bar.id, jornadaId).map(function (r) { r.nombre = (prods[r.producto_id] || {}).nombre || r.producto_id; return r; }) : [],

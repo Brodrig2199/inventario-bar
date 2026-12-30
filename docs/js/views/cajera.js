@@ -1,10 +1,12 @@
 // Vistas de la cajera (celular): inicio del bar, pedir suministros y mis solicitudes.
 import { call } from '../api.js';
-import { $, esc, render, toast, fmtFecha, fmtNum, badge, modal, isModalOpen, confirmar, hace, borrador, beep, sonidoActivo, setSonido } from '../ui.js';
+import { $, esc, render, toast, fmtFecha, fmtNum, badge, modal, isModalOpen, confirmar, hace, borrador, beep, sonidoActivo, setSonido, fmtCajas } from '../ui.js';
 import { verEntregado } from './entregado.js';
 import { avisarTransferencias } from './transferencias.js';
 
-const ESTADO_TXT = { PENDIENTE: 'Pendiente', DESPACHADA: 'Despachada', RECHAZADA: 'Rechazada', CANCELADA: 'Cancelada' };
+const ESTADO_TXT = { PENDIENTE: 'Pendiente', EN_CAMINO: 'En camino', RECIBIDA: 'Recibida', DESPACHADA: 'Despachada', RECHAZADA: 'Rechazada', CANCELADA: 'Cancelada' };
+
+const ENVIADA = ['EN_CAMINO', 'RECIBIDA', 'DESPACHADA'];
 
 /** Recuerda el último estado visto de cada solicitud para avisar cuando cambia. */
 const vistos = new Map();
@@ -12,14 +14,43 @@ function avisarCambios(lista) {
   const cambios = [];
   for (const s of lista) {
     const antes = vistos.get(s.id);
-    if (antes && antes !== s.estado && s.estado !== 'CANCELADA') cambios.push(s);
+    if (antes && antes !== s.estado && ['EN_CAMINO', 'RECHAZADA'].includes(s.estado)) cambios.push(s);
     vistos.set(s.id, s.estado);
   }
   if (cambios.length) {
-    cambios.forEach(s => toast(`Solicitud ${s.estado === 'DESPACHADA' ? 'despachada ✔' : 'rechazada ✖'}${s.atendido_nombre ? ' por ' + s.atendido_nombre : ''}`, s.estado === 'DESPACHADA' ? 'ok' : 'err', 6000));
+    cambios.forEach(s => toast(s.estado === 'EN_CAMINO'
+      ? `🚚 Va en camino: ${s.items.filter(i => i.cant_despachada > 0).map(i => `${i.nombre} ${fmtNum(i.cant_despachada)}${i.cant_despachada < i.cant_pedida ? ` de ${fmtNum(i.cant_pedida)}` : ''}`).join(', ') || 'su pedido'}`
+      : `Solicitud rechazada ✖${s.atendido_nombre ? ' por ' + s.atendido_nombre : ''}`, s.estado === 'EN_CAMINO' ? 'ok' : 'err', 8000));
     if (sonidoActivo()) beep();
     if (navigator.vibrate) navigator.vibrate(200);
   }
+}
+
+/** Aviso para las pantallas del bar que no muestran solicitudes (pedir, transferencias, regalías). */
+export async function avisarSolicitudesBar(barId) {
+  try { const r = await call('solicitudes.listar', { bar_id: barId, limite: 30 }); avisarCambios(todas(r)); } catch { /* se reintenta en el próximo ciclo */ }
+}
+const todas = r => [...r.pendientes, ...(r.en_camino || []), ...r.atendidas];
+
+/** Botón "Ya lo recibí" de las tarjetas dentro de `cont`. */
+function accionRecibir(cont, recargar) {
+  cont.addEventListener('click', e => {
+    const b = e.target.closest('[data-recibir]');
+    if (!b) return;
+    modal({
+      titulo: 'Confirmar que llegó',
+      html: `
+        <p>Cuente la mercancía antes de confirmar:</p>
+        <ul class="resumen-lista">${[...b.closest('.sol-card').querySelectorAll('.sol-items li')].map(li => `<li><span>${esc(li.dataset.nombre)}</span><strong>${esc(li.dataset.llega)}</strong></li>`).join('')}</ul>
+        <label class="field"><span>¿Algo no llegó bien? (opcional)</span><input name="nota" maxlength="300" placeholder="Ej. llegaron 4, una rota"><small>El administrador lo verá para corregirlo.</small></label>`,
+      submit: 'Ya lo recibí',
+      async onSubmit(d) {
+        await call('solicitudes.recibir', { id: b.dataset.recibir, nota: d.nota });
+        toast('Recibido. Se le avisó al administrador.', 'ok');
+        recargar();
+      }
+    });
+  });
 }
 
 function tarjetaSolicitud(s, serverTime, { cancelable = false } = {}) {
@@ -31,17 +62,20 @@ function tarjetaSolicitud(s, serverTime, { cancelable = false } = {}) {
         <small class="muted">${esc(hace(s.solicitado_en, serverTime))}</small>
       </div>
       <ul class="sol-items">
-        ${s.items.map(i => `<li>
+        ${s.items.map(i => `<li data-nombre="${esc(i.nombre)}" data-llega="${esc(fmtNum(i.cant_despachada ?? i.cant_pedida))}${fmtCajas(i.cant_despachada, i.unidades_por_caja) ? ` (${esc(fmtCajas(i.cant_despachada, i.unidades_por_caja))})` : ''}">
           <span>${esc(i.nombre)}</span>
-          <span>${atendida && s.estado === 'DESPACHADA'
-            ? (i.cant_despachada === i.cant_pedida ? `<strong>${fmtNum(i.cant_pedida)}</strong>` : `<s class="muted">${fmtNum(i.cant_pedida)}</s> → <strong>${fmtNum(i.cant_despachada)}</strong>`)
+          <span>${ENVIADA.includes(s.estado)
+            ? (i.cant_despachada === i.cant_pedida ? `<strong>${fmtNum(i.cant_pedida)}</strong>` : `<small class="muted">pidió ${fmtNum(i.cant_pedida)} ·</small> le mandan <strong>${fmtNum(i.cant_despachada)}</strong>`)
             : `<strong>${fmtNum(i.cant_pedida)}</strong>`}</span>
         </li>`).join('')}
       </ul>
       ${s.nota ? `<small class="muted">Nota: ${esc(s.nota)}</small>` : ''}
-      ${atendida && s.estado !== 'CANCELADA' ? `<small class="muted">${s.estado === 'DESPACHADA' ? 'Despachó' : 'Rechazó'} ${esc(s.atendido_nombre)} · ${esc(fmtFecha(s.atendido_en))}</small>` : ''}
+      ${atendida && s.estado !== 'CANCELADA' ? `<small class="muted">${ENVIADA.includes(s.estado) ? 'Aprobó' : 'Rechazó'} ${esc(s.atendido_nombre)} · ${esc(fmtFecha(s.atendido_en))}</small>` : ''}
+      ${s.recibido_en ? `<small class="muted">Recibió ${esc(s.recibido_nombre)} · ${esc(fmtFecha(s.recibido_en))}</small>` : ''}
+      ${s.nota_recepcion ? `<small class="sol-motivo">Al recibir: ${esc(s.nota_recepcion)}</small>` : ''}
       ${s.motivo_rechazo ? `<small class="sol-motivo">Motivo: ${esc(s.motivo_rechazo)}</small>` : ''}
       ${s.nota_despacho ? `<small class="muted">Nota del despacho: ${esc(s.nota_despacho)}</small>` : ''}
+      ${s.estado === 'EN_CAMINO' ? `<button class="btn btn-primary" data-recibir="${esc(s.id)}">Ya lo recibí</button>` : ''}
       ${cancelable && s.estado === 'PENDIENTE' ? `<button class="btn btn-sm" data-cancelar="${esc(s.id)}">Cancelar solicitud</button>` : ''}
     </div>`;
 }
@@ -62,6 +96,7 @@ export function vistaBar(state, ev, bar) {
 
       ${cerrado ? '<p class="alert alert-warn">Este bar está cerrado. Solo puede consultar.</p>' : ''}
 
+      <div id="camino"></div>
       <div class="acciones-grandes">
         <a class="accion accion-primaria" href="#/bar/${esc(bar.id)}/pedir" ${cerrado ? 'aria-disabled="true"' : ''}>
           <span>➕</span><strong>Pedir suministros</strong><small>Enviar una solicitud al administrador</small>
@@ -87,14 +122,17 @@ export function vistaBar(state, ev, bar) {
   async function cargar() {
     try {
       const r = await call('solicitudes.listar', { bar_id: bar.id, limite: 5 });
-      avisarCambios([...r.pendientes, ...r.atendidas]);
+      avisarCambios(todas(r));
       const n = r.pendientes.length;
       const pend = $('#pend');
       if (!pend) return;
+      const camino = r.en_camino || [];
+      $('#camino').innerHTML = camino.length ? `<h2>🚚 En camino <span class="contador on">${camino.length}</span></h2>
+        <p class="muted" style="margin-top:-.4rem">Cuando le llegue, confírmelo aquí.</p>${camino.map(s => tarjetaSolicitud(s, r.serverTime)).join('')}` : '';
       pend.hidden = !n;
       pend.textContent = n;
       const ult = r.atendidas[0];
-      $('#ult').textContent = n ? `${n} pendiente(s)` : ult ? `Última: ${ESTADO_TXT[ult.estado].toLowerCase()} ${hace(ult.atendido_en, r.serverTime)}` : 'Estado de lo que pidió';
+      $('#ult').textContent = n ? `${n} pendiente(s)` : ult ? `Última: ${ESTADO_TXT[ult.estado].toLowerCase()} ${hace(ult.recibido_en || ult.atendido_en, r.serverTime)}` : 'Estado de lo que pidió';
     } catch { /* se reintenta en el próximo ciclo */ }
   }
   async function cargarTransferencias() {
@@ -109,6 +147,7 @@ export function vistaBar(state, ev, bar) {
       $('#trf-txt').textContent = n ? `${n} por confirmar` : r.pendientes.length ? `${r.pendientes.length} esperando al otro bar` : 'Pedir o enviar producto a otro bar';
     } catch { /* se reintenta en el próximo ciclo */ }
   }
+  accionRecibir($('#camino'), cargar);
   cargar();
   cargarTransferencias();
   return { refresh: c => { if (c.includes(ev.id)) { cargar(); cargarTransferencias(); } } };
@@ -231,15 +270,18 @@ export function vistaMisSolicitudes(state, ev, bar) {
   async function cargar() {
     try {
       const r = await call('solicitudes.listar', { bar_id: bar.id, limite: 30 });
-      avisarCambios([...r.pendientes, ...r.atendidas]);
+      avisarCambios(todas(r));
       const el = $('#lista');
       if (!el) return;
-      el.innerHTML = (r.pendientes.length ? `<h2>Pendientes</h2>${r.pendientes.slice().reverse().map(s => tarjetaSolicitud(s, r.serverTime, { cancelable: s.solicitado_por === state.me.email })).join('')}` : '')
+      const camino = r.en_camino || [];
+      el.innerHTML = (camino.length ? `<h2>🚚 En camino</h2>${camino.map(s => tarjetaSolicitud(s, r.serverTime)).join('')}` : '')
+        + (r.pendientes.length ? `<h2>Pendientes</h2>${r.pendientes.slice().reverse().map(s => tarjetaSolicitud(s, r.serverTime, { cancelable: s.solicitado_por === state.me.email })).join('')}` : '')
         + (r.atendidas.length ? `<h2>Atendidas</h2>${r.atendidas.map(s => tarjetaSolicitud(s, r.serverTime)).join('')}` : '')
         || '<div class="tabla-vacia">Todavía no hay solicitudes.</div>';
     } catch (e) { const el = $('#lista'); if (el) el.innerHTML = `<div class="tabla-vacia">${esc(e.message)}</div>`; }
   }
 
+  accionRecibir($('#lista'), cargar);
   $('#lista').addEventListener('click', async e => {
     const b = e.target.closest('[data-cancelar]');
     if (!b) return;

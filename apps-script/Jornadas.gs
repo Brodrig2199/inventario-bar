@@ -134,6 +134,7 @@ function actionJornadasAvanzar_(ctx, d) {
     if (pend) throw new AppError('Hay ' + pend + ' solicitud(es) pendiente(s). Despáchelas o rechácelas primero.', 'VALIDATION');
 
     sinTransferenciasPendientes_(ev.id);
+    sinEnviosEnCamino_(ev.id);
 
     const now = nowStr_();
     Db.update('Jornadas', actual, { estado: 'CERRADA', cerrada_por: ctx.email, cerrada_en: now, mov_hasta: seqMov_() });

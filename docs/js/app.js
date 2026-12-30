@@ -6,7 +6,7 @@ import { $, esc, render, loading, toast } from './ui.js';
 import { vistaLogin, vistaSinAcceso, vistaError, vistaSelector, contextosDe } from './views/comunes.js';
 import { vistaAdmin } from './views/admin.js';
 import { vistaEvento } from './views/evento.js';
-import { vistaBar, vistaPedir, vistaMisSolicitudes } from './views/cajera.js';
+import { vistaBar, vistaPedir, vistaMisSolicitudes, avisarSolicitudesBar } from './views/cajera.js';
 import { vistaTransferencias } from './views/transferencias.js';
 import { vistaRegalias } from './views/regalias.js';
 import { vistaProductos } from './views/productos.js';
@@ -216,6 +216,9 @@ function salir() {
 onCambio(cambios => {
   if (cambios.includes('permisos')) return recargarPermisos(cambios);
   state.vista?.refresh?.(cambios);
+  // Que el bar se entere de "va en camino" aunque esté en otra de sus pantallas
+  const m = location.hash.match(/^#\/bar\/([\w-]+)\/(pedir|transferencias|regalias)$/);
+  if (m) avisarSolicitudesBar(m[1]);
 });
 
 onAuthRequired(msg => {
