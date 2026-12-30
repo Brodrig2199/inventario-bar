@@ -29,6 +29,7 @@ function routes_() {
   'eventos.save': actionEventosSave_,
   'eventos.estado': actionEventosEstado_,
   'bares.save': actionBaresSave_,
+  'bares.cantidad': actionBaresCantidad_,
   'bares.delete': actionBaresDelete_,
   'asignaciones.add': actionAsignacionesAdd_,
   'asignaciones.remove': actionAsignacionesRemove_,

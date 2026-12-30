@@ -6,7 +6,7 @@
  * Seguridad:
  *  - Los códigos simples (BAR 1) se adivinan: cualquiera con el enlace podría entrar a ese bar. Sirven para probar;
  *    para un evento real el admin puede poner otro o generar uno al azar.
- *  - El código lo genera, cambia o quita solo el administrador general (y solo él lo ve).
+ *  - El código lo cambia o quita solo el administrador general. Lo ven él y los administradores de ese evento.
  *  - La sesión es un token firmado por el servidor (HMAC). La firma incluye el código vigente: al cambiarlo o
  *    quitarlo, todas las sesiones abiertas con el código anterior dejan de servir.
  *  - Nunca da permisos de administrador: el contexto se arma en buildContext_ solo con ese bar.

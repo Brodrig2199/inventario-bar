@@ -49,7 +49,7 @@ No hace falta un correo por bar. En *Eventos → (evento)*, cada bar muestra su 
 
 - ⚠️ `BAR 1` es fácil de adivinar: cualquiera con el enlace podría entrar a ese bar. Está bien para probar; antes de un evento real use *Cambiar* y deje el campo vacío para generar uno al azar.
 - Dos eventos en curso no pueden tener el mismo código: si ya hay un `BAR 1`, el bar del segundo evento recibe uno al azar. Al finalizar el primero, el código queda libre.
-- El código lo ve, cambia o quita únicamente el administrador general. Al cambiarlo, quien había entrado con el anterior sale de inmediato.
+- El código lo ven el administrador general y los administradores de ese evento; cambiarlo o quitarlo es solo del general. Al cambiarlo, quien había entrado con el anterior sale de inmediato.
 - Todo queda registrado con el nombre escrito y el bar: `María (Bar 1)`. Ese nombre no está verificado como el de una cuenta de Google.
 - La sesión dura 16 horas y deja de servir cuando el evento se finaliza.
 - Los correos por bar siguen funcionando igual, para cuando los quiera usar.
@@ -244,6 +244,7 @@ Respuesta: `{ "ok": true, "data": … }` o `{ "ok": false, "error": "mensaje", "
 | `eventos.get` | 3 | Evento + bares con sus cajeras + admins del evento. Admin general o admin de ese evento (solo lectura) |
 | `eventos.save` | 3 | Crear (`n_bares` crea "Bar 1…N") o editar `{id, nombre, tipo_actividad, fecha, lugar}` |
 | `eventos.estado` | 3 | `PLANIFICADO`/`ACTIVO`/`FINALIZADO`. No finaliza si hay bares abiertos con inventario |
+| `bares.cantidad` | 12 | Admin general o del evento: `{evento_id, total}` crea las cajas que falten (Bar N) con su código. No quita |
 | `bares.save` / `bares.delete` | 3 | Agregar o renombrar; eliminar solo si nunca tuvo inventario ni solicitudes |
 | `asignaciones.add` / `asignaciones.remove` | 3 | Personal del evento: `rol` `ADMIN_EVENTO` o `CAJERA` (con `bar_id`). El acceso cambia en el siguiente ciclo de polling |
 | `admins.list` / `admins.add` / `admins.remove` | 3 | Administradores generales (no puede quitarse a sí mismo) |

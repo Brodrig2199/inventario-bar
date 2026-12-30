@@ -128,7 +128,7 @@ export function vistaEventoAdmin(state, eventoId) {
         ${formEmail('ADMIN_EVENTO')}
       </div>
 
-      <h2>Bares ${fin() ? '' : '<button class="btn btn-sm" id="nuevo-bar">+ Agregar bar</button>'}</h2>
+      <h2>Bares ${fin() ? '' : '<button class="btn btn-sm btn-primary" id="cajas">+ Agregar cajas</button> <button class="btn btn-sm" id="nuevo-bar">Bar con otro nombre</button>'}</h2>
       <div class="grid-bares grid-bares-lg">
         ${data.bares.map(b => `
           <div class="bar-card">
@@ -179,14 +179,12 @@ export function vistaEventoAdmin(state, eventoId) {
     if (!t || !data) return;
     if (t.id === 'editar') return formEvento(data.evento, cargar);
     const zonas = [...new Set(data.bares.map(b => b.zona).filter(Boolean))];
+    if (t.id === 'cajas') return formCantidad(eventoId, data.bares.length, cargar);
     if (t.id === 'nuevo-bar') return formBar({ evento_id: eventoId }, zonas, cargar);
     if (t.dataset.renombrar) return formBar(data.bares.find(b => b.id === t.dataset.renombrar), zonas, cargar);
     if (t.dataset.entregado) return verEntregado(t.dataset.entregado, `Lo entregado – ${t.dataset.nombre}`);
     if (t.dataset.copiar) {
-      const b = data.bares.find(x => x.id === t.dataset.copiar);
-      const texto = `${b.nombre} – ${data.evento.nombre}\nEntrar en: ${location.origin}${location.pathname}\nCódigo: ${b.codigo}`;
-      try { await navigator.clipboard.writeText(texto); toast('Copiado: enlace y código del bar', 'ok'); } catch { toast(`Código de ${b.nombre}: ${b.codigo}`, 'info', 8000); }
-      return;
+      return copiarCodigo(data.bares.find(x => x.id === t.dataset.copiar), data.evento.nombre);
     }
     if (t.dataset.codigo) return formCodigo(data.bares.find(x => x.id === t.dataset.codigo), cargar);
     if (t.dataset.sincodigo) {
@@ -220,6 +218,35 @@ export function vistaEventoAdmin(state, eventoId) {
 
   cargar();
   return { conservar: true, refresh: c => { if (!isModalOpen() && !document.activeElement?.matches('input') && c.some(k => k === eventoId || k === 'permisos')) cargar(); } };
+}
+
+/** Cuántas cajas (bares) va a haber en total: crea las que falten y muestra el código de cada una. */
+export function formCantidad(eventoId, actuales, alGuardar) {
+  modal({
+    titulo: 'Cantidad de cajas',
+    html: `
+      <label class="field"><span>¿Cuántas cajas va a haber en total?</span>
+        <input name="total" type="number" min="1" max="30" step="1" inputmode="numeric" required value="${Math.min(30, actuales + 1)}">
+        <small>${actuales ? `Ahora hay ${actuales}. Se crean solo las que faltan.` : 'Todavía no hay ninguna.'}</small></label>
+      <p class="muted">Cada caja es un bar con su propio código para entrar: Bar 1, Bar 2, Bar 3…</p>`,
+    submit: 'Agregar cajas',
+    async onSubmit(d) {
+      const r = await call('bares.cantidad', { evento_id: eventoId, total: d.total });
+      alGuardar();
+      if (!r.agregados.length) return toast(`El evento ya tiene ${r.total} cajas.`, 'info');
+      modal({
+        titulo: `${r.agregados.length} caja(s) agregada(s)`, cancelar: 'Listo',
+        html: `<p>Quien atiende abre el sitio, escribe su nombre y este código:</p>
+          <ul class="resumen-lista">${r.agregados.map(b => `<li><span>${esc(b.nombre)}</span><strong class="codigo">${esc(b.codigo)}</strong></li>`).join('')}</ul>`
+      });
+    }
+  });
+}
+
+/** Copia el enlace del sitio y el código de un bar, listo para enviar. */
+export async function copiarCodigo(bar, evento) {
+  const texto = `${bar.nombre} – ${evento}\nEntrar en: ${location.origin}${location.pathname}\nCódigo: ${bar.codigo}`;
+  try { await navigator.clipboard.writeText(texto); toast('Copiado: enlace y código del bar', 'ok'); } catch { toast(`Código de ${bar.nombre}: ${bar.codigo}`, 'info', 8000); }
 }
 
 function formCodigo(bar, alGuardar) {

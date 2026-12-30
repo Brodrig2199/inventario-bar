@@ -82,8 +82,8 @@ function actionEventosGet_(ctx, d) {
         cerrado_nombre: c.cerrado_nombre, cerrado_en: c.cerrado_en } : null;
       return o;
     });
-  // El código de acceso del bar solo lo ve el admin general
-  if (ctx.esAdmin) bares.forEach(function (o) { o.codigo = codigoDe_(Db.byId('Bares', o.id)); });
+  // El código de acceso lo ven los administradores de ESTE evento (requireAdminEvento_ arriba); cambiarlo es solo del general
+  bares.forEach(function (o) { o.codigo = codigoDe_(Db.byId('Bares', o.id)); });
   const jActual = Db.byId('Jornadas', jornadaActualId_(ev));
   const out = {
     evento: limpio_(ev),
@@ -204,6 +204,38 @@ function actionBaresSave_(ctx, d) {
     }
     cambioPermisos_(ev.id);
     return limpio_(bar);
+  });
+}
+
+/**
+ * Cuántas cajas (bares) va a haber en total: crea las que falten como "Bar N", cada una con su código. Admin general o del evento.
+ * No quita: para eso está bares.delete (admin general). data: { evento_id, total }
+ */
+function actionBaresCantidad_(ctx, d) {
+  requireAdminEvento_(ctx, d.evento_id);
+  return withLock_(function () {
+    const ev = Db.byId('Eventos', d.evento_id);
+    if (!ev) throw new AppError('Evento no encontrado.', 'NOT_FOUND');
+    if (ev.estado === 'FINALIZADO') throw new AppError('El evento está finalizado.', 'VALIDATION');
+    const total = num_(d.total, 'Cantidad de cajas', { min: 1, int: true });
+    if (total > 30) throw new AppError('Máximo 30 cajas por evento.', 'VALIDATION');
+    const hermanos = Db.all('Bares').filter(function (b) { return b.evento_id === ev.id; });
+    if (total < hermanos.length) throw new AppError('El evento ya tiene ' + hermanos.length + ' cajas. Para quitar una, el administrador general la elimina en la gestión del evento.', 'VALIDATION');
+    const nombres = {};
+    hermanos.forEach(function (b) { nombres[normCodigo_(b.nombre)] = true; });
+    let orden = hermanos.reduce(function (m, b) { return Math.max(m, Number(b.orden || 0)); }, 0);
+    const nuevos = [];
+    for (let n = 1; nuevos.length < total - hermanos.length; n++) {
+      const nombre = 'Bar ' + n;
+      if (nombres[normCodigo_(nombre)]) continue;
+      nuevos.push({ id: nextId_('BAR'), evento_id: ev.id, nombre: nombre, orden: ++orden, estado: 'ABIERTO', cierre_vigente_id: '', zona: '', codigo: codigoInicial_(nombre) });
+    }
+    if (nuevos.length) {
+      Db.insertMany('Bares', nuevos);
+      bitacora_(ctx, 'BARES_AGREGADOS', 'Eventos', ev.id, { bares: nuevos.map(function (b) { return b.nombre; }), total: total });
+      cambioPermisos_(ev.id);
+    }
+    return { agregados: nuevos.map(function (b) { return { nombre: b.nombre, codigo: b.codigo }; }), total: total };
   });
 }
 

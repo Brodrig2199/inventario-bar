@@ -4,6 +4,7 @@ import { call } from '../api.js';
 import { $, $$, esc, render, toast, fmtFecha, fmtNum, fmtFrac, fmtMoney, badge, modal, sonidoActivo, setSonido, beep, hace, tituloContador, fmtCajas, conBoton } from '../ui.js';
 import { tarjetaAvisos } from '../avisos.js';
 import { verEntregado } from './entregado.js';
+import { formCantidad, copiarCodigo } from './eventos.js';
 import { tarjetaJornadas } from './jornadas.js';
 import { tarjetaTransferencia, accionesTransferencia, avisarTransferencias } from './transferencias.js';
 import { listaRegalias } from './regalias.js';
@@ -46,7 +47,7 @@ export function vistaEvento(state, ev) {
       <details class="card" id="trf-box" hidden><summary><strong>🔁 Transferencias entre bares <span id="trf-n"></span></strong></summary><div id="trf-hechas"></div></details>
       <details class="card" id="reg-box" hidden><summary><strong>🎁 Regalías dadas <span id="reg-n"></span></strong></summary><div id="reg-lista" class="list"></div></details>
 
-      <h2>Bares</h2>
+      <h2>Bares ${ev.estado === 'FINALIZADO' ? '' : '<button class="btn btn-sm btn-primary" id="cajas" disabled>+ Agregar cajas</button>'}</h2>
       <div class="grid-bares grid-bares-lg" id="bares"><div class="tabla-vacia">Cargando…</div></div>
 
       <a class="list-item" href="#/deposito" style="margin-top:1rem">
@@ -264,12 +265,18 @@ export function vistaEvento(state, ev) {
   accionesTransferencia($('#trf-pend'), () => { cargarTransferencias(); });
 
   /* ---------- Bares ---------- */
+  let bares = [];
   async function cargarBares() {
     try {
       const d = await call('eventos.get', { id: ev.id });
+      if (!$('#bares')) return;
+      bares = d.bares;
+      if ($('#cajas')) $('#cajas').disabled = false;
       $('#bares').innerHTML = d.bares.map(b => `
         <div class="bar-card">
           <div class="bar-card-head"><strong>${esc(b.nombre)}</strong>${badge(b.estado)}</div>
+          ${b.codigo && d.evento.estado !== 'FINALIZADO' ? `<small class="muted">Código para entrar</small>
+          <div class="codigo-bar"><strong class="codigo">${esc(b.codigo)}</strong><button class="btn btn-sm" data-copiar="${esc(b.id)}">Copiar</button></div>` : ''}
           <small class="muted">Cajeras</small>
           <div class="personas">${b.cajeras.map(c => `<span class="persona"><span><strong>${esc(c.nombre || c.email)}</strong>${c.nombre ? `<small>${esc(c.email)}</small>` : ''}</span></span>`).join('') || `<span class="muted">${b.tiene_codigo ? 'Entran con el código del bar.' : 'Sin cajeras.'}</span>`}</div>
           ${b.cierre ? `<div class="bar-cierre">Venta <strong>${fmtMoney(b.cierre.total_venta)}</strong>${b.cierre.diferencia !== null ? ` · <span class="${b.cierre.diferencia < 0 ? 'neg' : b.cierre.diferencia > 0 ? 'pos' : ''}">dif. ${fmtMoney(b.cierre.diferencia)}</span>` : ''}<small>Cerró ${esc(b.cierre.cerrado_nombre)} · ${esc(fmtFecha(b.cierre.cerrado_en))}</small></div>` : ''}
@@ -284,7 +291,10 @@ export function vistaEvento(state, ev) {
       $('#bares').innerHTML = `<div class="tabla-vacia">${esc(e.message)}</div>`;
     }
   }
+  $('#cajas')?.addEventListener('click', () => formCantidad(ev.id, bares.length, cargarBares));
   $('#bares').addEventListener('click', e => {
+    const c = e.target.closest('[data-copiar]');
+    if (c) return copiarCodigo(bares.find(x => x.id === c.dataset.copiar), ev.nombre);
     const b = e.target.closest('[data-entregado]');
     if (b) verEntregado(b.dataset.entregado, `Lo entregado – ${b.dataset.nombre}`);
   });

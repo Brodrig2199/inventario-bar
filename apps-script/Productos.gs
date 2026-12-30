@@ -22,7 +22,7 @@ function costoUnitario_(p) {
 /** Copia un registro sin campos internos (_row). */
 function limpio_(o) {
   const out = {};
-  // 'codigo' (acceso del bar) nunca sale por aquí: solo lo agrega eventos.get para el admin general
+  // 'codigo' (acceso del bar) nunca sale por aquí: solo lo agrega eventos.get para los administradores del evento
   Object.keys(o).forEach(function (k) { if (k.charAt(0) !== '_' && k !== 'codigo') out[k] = o[k]; });
   return out;
 }
