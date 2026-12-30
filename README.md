@@ -26,7 +26,7 @@ apps-script/   código del backend (se copia al editor de Apps Script)
 | 9 | Generador de informes (Google Sheets / Excel) | ✅ |
 | 10 | Entrar con código de bar, transferencias entre bares, regalías con motivo obligatorio | ✅ |
 
-Decisiones: el admin general (dueño) gestiona el personal y la asignación inicial; el admin de evento aprueba solicitudes y hace cierres; las botellas abiertas del depósito se pueden reasignar; no hay turnos; los tragos vendidos se redondean hacia abajo.
+Decisiones: el admin general (dueño) gestiona el personal; el admin de evento asigna el inventario a sus bares, aprueba solicitudes y hace cierres; las botellas abiertas del depósito se pueden reasignar; no hay turnos; los tragos vendidos se redondean hacia abajo.
 
 
 ## ✅ Puesta en marcha rápida (con modo demo)
@@ -248,7 +248,7 @@ Respuesta: `{ "ok": true, "data": … }` o `{ "ok": false, "error": "mensaje", "
 | `bares.save` / `bares.delete` | 3 | Agregar o renombrar (admin general); eliminar solo si nunca se usó (admin general o del evento) |
 | `asignaciones.add` / `asignaciones.remove` | 3 | Personal del evento: `rol` `ADMIN_EVENTO` o `CAJERA` (con `bar_id`). El acceso cambia en el siguiente ciclo de polling |
 | `admins.list` / `admins.add` / `admins.remove` | 3 | Administradores generales (no puede quitarse a sí mismo) |
-| `inventario.asignar` | 3 | `{bar_id, modo: 'asignar'\|'retirar', items:[{producto_id, cantidad}], abiertas:[botella_id], nota}`. Todo o nada |
+| `inventario.asignar` | 3 | `{bar_id, modo: 'asignar'\|'retirar', items:[{producto_id, cantidad}], abiertas:[botella_id], nota}`. Admin general o del evento. Todo o nada |
 | `inventario.bar` | 3 | Lo entregado al bar por producto (inicial, reposición, retiro, total, abiertas) + historial de entregas |
 | `solicitudes.crear` | 4 | Cajera del bar: `{bar_id, items:[{producto_id, cantidad}], nota}` |
 | `solicitudes.listar` | 4 | `{bar_id}` (cajera o admin) o `{evento_id}` (admin del evento). Pendientes (todas, más antiguas primero) + atendidas recientes. Los admins reciben además el stock del depósito |

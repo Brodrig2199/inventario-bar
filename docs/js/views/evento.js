@@ -281,10 +281,11 @@ export function vistaEvento(state, ev) {
           <div class="personas">${b.cajeras.map(c => `<span class="persona"><span><strong>${esc(c.nombre || c.email)}</strong>${c.nombre ? `<small>${esc(c.email)}</small>` : ''}</span></span>`).join('') || `<span class="muted">${b.tiene_codigo ? 'Entran con el código del bar.' : 'Sin cajeras.'}</span>`}</div>
           ${b.cierre ? `<div class="bar-cierre">Venta <strong>${fmtMoney(b.cierre.total_venta)}</strong>${b.cierre.diferencia !== null ? ` · <span class="${b.cierre.diferencia < 0 ? 'neg' : b.cierre.diferencia > 0 ? 'pos' : ''}">dif. ${fmtMoney(b.cierre.diferencia)}</span>` : ''}<small>Cerró ${esc(b.cierre.cerrado_nombre)} · ${esc(fmtFecha(b.cierre.cerrado_en))}</small></div>` : ''}
           <div class="bar-acciones">
+            ${b.estado === 'ABIERTO' && d.evento.estado !== 'FINALIZADO' ? `<a class="btn btn-sm btn-primary" href="#/asignar/${esc(b.id)}">Asignar inventario</a>` : ''}
             <button class="btn btn-sm" data-entregado="${esc(b.id)}" data-nombre="${esc(b.nombre)}">Lo entregado</button>
             ${b.estado === 'CERRADO'
               ? `<a class="btn btn-sm" href="#/cierre/${esc(b.id)}">Ver cierre</a>`
-              : `<a class="btn btn-sm btn-primary" href="#/cierre/${esc(b.id)}">Cerrar bar</a>`}
+              : `<a class="btn btn-sm" href="#/cierre/${esc(b.id)}">Cerrar bar</a>`}
           </div>
         </div>`).join('') || '<p class="muted">Este evento no tiene bares.</p>';
     } catch (e) {

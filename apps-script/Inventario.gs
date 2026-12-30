@@ -3,7 +3,7 @@
  * - Asignación inicial: del depósito al bar (cerradas/unidades y botellas abiertas específicas).
  * - Retiro: corrección antes del cierre, del bar al depósito (no puede superar lo entregado).
  * - Lo entregado: inicial + reposiciones − retiros, por producto.
- * Solo el administrador general asigna o retira. Admin de evento y cajera consultan.
+ * Asignan y retiran el administrador general y el de ese evento. La cajera consulta.
  */
 
 /**
@@ -119,11 +119,13 @@ function moverInventarioBar_(ctx, opts) {
 }
 
 /**
- * Asignar (o retirar) inventario de un bar. Solo admin general.
+ * Asignar (o retirar) inventario de un bar. Admin general o del evento del bar.
  * data: { bar_id, modo: 'asignar'|'retirar', items:[{producto_id, cantidad}], abiertas:[botella_id], nota }
  */
 function actionInventarioAsignar_(ctx, d) {
-  requireAdmin_(ctx);
+  const b = Db.byId('Bares', d.bar_id);
+  if (!b) { requireAdmin_(ctx); throw new AppError('Bar no encontrado.', 'NOT_FOUND'); }
+  requireAdminEvento_(ctx, b.evento_id);
   return withLock_(function () {
     const o = barOperable_(d.bar_id);
     const retirar = d.modo === 'retirar';

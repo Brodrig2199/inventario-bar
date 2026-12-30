@@ -1,4 +1,4 @@
-// Asignación (o retiro) de inventario de un bar. Solo admin general.
+// Asignación (o retiro) de inventario de un bar. Admin general o del evento.
 import { call } from '../api.js';
 import { $, $$, esc, render, toast, fmtNum, fmtFrac, modal, isModalOpen, conBoton, fmtCajas } from '../ui.js';
 
@@ -16,7 +16,7 @@ export function vistaAsignar(state, barId) {
       v.entregado = Object.fromEntries(ib.productos.map(p => [p.id, p]));
       pintar();
     } catch (e) {
-      $('#pg').innerHTML = `<a class="back-link" href="#/eventos">‹ Eventos</a><div class="card narrow"><p class="alert alert-err">${esc(e.message)}</p></div>`;
+      $('#pg').innerHTML = `<a class="back-link" href="${state.me.esAdmin ? '#/eventos' : '#/inicio'}">‹ Volver</a><div class="card narrow"><p class="alert alert-err">${esc(e.message)}</p></div>`;
     }
   }
 
@@ -61,7 +61,7 @@ export function vistaAsignar(state, barId) {
     const asignar = v.modo === 'asignar';
     document.getElementById('ctx-label').textContent = `${v.bar.nombre} · ${v.ev.nombre}`;
     $('#pg').innerHTML = `
-      <a class="back-link" href="#/eventos/${esc(v.ev.id)}">‹ ${esc(v.ev.nombre)}</a>
+      <a class="back-link" href="#/${state.me.esAdmin ? 'eventos' : 'evento'}/${esc(v.ev.id)}">‹ ${esc(v.ev.nombre)}</a>
       <div class="page-head">
         <div><h1>${esc(v.bar.nombre)}</h1><p class="muted">${esc(v.ev.nombre)}</p></div>
       </div>
