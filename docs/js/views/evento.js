@@ -6,7 +6,7 @@ import { tarjetaAvisos } from '../avisos.js';
 import { verEntregado } from './entregado.js';
 import { formCantidad, copiarCodigo, eliminarBar } from './eventos.js';
 import { tarjetaJornadas } from './jornadas.js';
-import { tarjetaTransferencia, accionesTransferencia, avisarTransferencias } from './transferencias.js';
+import { tarjetaTransferencia, accionesTransferencia, avisarTransferencias, enviarEntreBares } from './transferencias.js';
 import { listaRegalias } from './regalias.js';
 
 const ENVIADA = ['EN_CAMINO', 'RECIBIDA', 'DESPACHADA'];
@@ -283,6 +283,7 @@ export function vistaEvento(state, ev) {
           ${b.cierre ? `<div class="bar-cierre">Venta <strong>${fmtMoney(b.cierre.total_venta)}</strong>${b.cierre.diferencia !== null ? ` · <span class="${b.cierre.diferencia < 0 ? 'neg' : b.cierre.diferencia > 0 ? 'pos' : ''}">dif. ${fmtMoney(b.cierre.diferencia)}</span>` : ''}<small>Cerró ${esc(b.cierre.cerrado_nombre)} · ${esc(fmtFecha(b.cierre.cerrado_en))}</small></div>` : ''}
           <div class="bar-acciones">
             ${b.estado === 'ABIERTO' && d.evento.estado !== 'FINALIZADO' ? `<a class="btn btn-sm btn-primary" href="#/asignar/${esc(b.id)}">Asignar inventario</a>` : ''}
+            ${b.estado === 'ABIERTO' && d.evento.estado !== 'FINALIZADO' && d.bares.filter(x => x.estado === 'ABIERTO').length > 1 ? `<button class="btn btn-sm" data-enviar="${esc(b.id)}">Enviar a otro bar</button>` : ''}
             <button class="btn btn-sm" data-entregado="${esc(b.id)}" data-nombre="${esc(b.nombre)}">Lo entregado</button>
             ${b.estado === 'CERRADO'
               ? `<a class="btn btn-sm" href="#/cierre/${esc(b.id)}">Ver cierre</a>`
@@ -297,6 +298,8 @@ export function vistaEvento(state, ev) {
   $('#bares').addEventListener('click', e => {
     const c = e.target.closest('[data-copiar]');
     const x = e.target.closest('[data-borrar]');
+    const en = e.target.closest('[data-enviar]');
+    if (en) conBoton(en, () => enviarEntreBares(bares.find(b => b.id === en.dataset.enviar), cargarTransferencias));
     if (x) return eliminarBar(bares.find(b => b.id === x.dataset.borrar), cargarBares);
     if (c) return copiarCodigo(bares.find(x => x.id === c.dataset.copiar), ev.nombre);
     const b = e.target.closest('[data-entregado]');

@@ -3,7 +3,7 @@ import { call } from '../api.js';
 import { $, esc, render, toast, fmtFecha, fmtNum, badge, modal, isModalOpen, confirmar, hace, borrador, beep, sonidoActivo, setSonido, fmtCajas, fmtCant } from '../ui.js';
 import { verEntregado } from './entregado.js';
 import { tarjetaAvisos } from '../avisos.js';
-import { avisarTransferencias } from './transferencias.js';
+import { avisarTransferencias, tarjetaTransferencia, accionesTransferencia } from './transferencias.js';
 
 const ESTADO_TXT = { PENDIENTE: 'Pendiente', EN_CAMINO: 'En camino', RECIBIDA: 'Recibida', DESPACHADA: 'Despachada', RECHAZADA: 'Rechazada', CANCELADA: 'Cancelada' };
 
@@ -98,6 +98,7 @@ export function vistaBar(state, ev, bar) {
       ${cerrado ? '<p class="alert alert-warn">Este bar está cerrado. Solo puede consultar.</p>' : ''}
 
       <div id="camino"></div>
+      <div id="trf-camino"></div>
       <div id="avisos"></div>
       <div class="acciones-grandes">
         <a class="accion accion-primaria" href="#/bar/${esc(bar.id)}/pedir" ${cerrado ? 'aria-disabled="true"' : ''}>
@@ -146,11 +147,15 @@ export function vistaBar(state, ev, bar) {
       const n = r.pendientes.filter(t => t.puedeConfirmar).length;
       c.hidden = !n;
       c.textContent = n;
+      const porConfirmar = r.pendientes.filter(t => t.puedeConfirmar);
+      $('#trf-camino').innerHTML = porConfirmar.length ? `<h2>🔁 De otro bar <span class="contador on">${porConfirmar.length}</span></h2>
+        ${porConfirmar.map(t => tarjetaTransferencia(t, r.serverTime, bar.id)).join('')}` : '';
       $('#trf-txt').textContent = n ? `${n} por confirmar` : r.pendientes.length ? `${r.pendientes.length} esperando al otro bar` : 'Pedir o enviar producto a otro bar';
     } catch { /* se reintenta en el próximo ciclo */ }
   }
   tarjetaAvisos($('#avisos'));
   accionRecibir($('#camino'), cargar);
+  accionesTransferencia($('#trf-camino'), cargarTransferencias);
   cargar();
   cargarTransferencias();
   return { refresh: c => { if (c.includes(ev.id)) { cargar(); cargarTransferencias(); } } };
@@ -166,6 +171,7 @@ export function vistaPedir(state, ev, bar) {
     <section class="page cajera">
       <a class="back-link" href="#/bar/${esc(bar.id)}">‹ ${esc(bar.nombre)}</a>
       <h1>Pedir suministros</h1>
+      <p class="muted" style="margin-top:0">Pida en cajas, en unidades o en las dos. La app hace la cuenta.</p>
       <div class="toolbar"><div class="grow"><input type="search" id="q" placeholder="Buscar producto" aria-label="Buscar producto"></div></div>
       <div id="lista"><div class="tabla-vacia">Cargando…</div></div>
       <div class="sticky-foot">
@@ -182,6 +188,14 @@ export function vistaPedir(state, ev, bar) {
     borrador.set(clave, v.cant);
   }
 
+  const paso = (p, parte, valor, titulo) => `<div class="paso">${titulo ? `<small>${titulo}</small>` : ''}<div class="stepper">
+      <button type="button" data-d="-1" aria-label="Quitar: ${titulo || 'uno'} de ${esc(p.nombre)}" ${valor ? '' : 'disabled'}>−</button>
+      <input type="number" inputmode="numeric" min="0" step="1" value="${valor || ''}" placeholder="0" data-parte="${parte}" aria-label="${titulo || 'Cantidad'} de ${esc(p.nombre)}">
+      <button type="button" data-d="1" aria-label="Agregar: ${titulo || 'uno'} de ${esc(p.nombre)}">+</button>
+    </div></div>`;
+  /** Lo que la app entiende: cajas ↔ unidades. */
+  const enUnidades = (n, upc) => (n && upc > 1 ? `Pide ${fmtCajas(n, upc) ? fmtCant(n, upc) : `${fmtNum(n)} unid.`}` : '');
+
   function pintar() {
     const q = v.q.trim().toLowerCase();
     const lista = v.productos.filter(p => !q || `${p.nombre} ${p.categoria}`.toLowerCase().includes(q));
@@ -193,38 +207,37 @@ export function vistaPedir(state, ev, bar) {
         ${grupos[cat].map(p => {
           const n = v.cant[p.id] || 0;
           return `<div class="pedido-item ${n ? 'on' : ''}" data-id="${esc(p.id)}">
-            <div><strong>${esc(p.nombre)}</strong><small>${p.tipo === 'BOTELLA' ? `${esc(p.presentacion)} · botellas` : esc(p.unidad)}${p.unidades_por_caja > 1 ? ` · caja de ${p.unidades_por_caja}` : ''}</small><small data-cajas>${fmtCajas(n, p.unidades_por_caja)}</small></div>
-            <div class="stepper">
-              <button type="button" data-d="-1" aria-label="Quitar uno de ${esc(p.nombre)}" ${n ? '' : 'disabled'}>−</button>
-              <input type="number" inputmode="numeric" min="0" max="999" step="1" value="${n || ''}" placeholder="0" aria-label="Cantidad de ${esc(p.nombre)}">
-              <button type="button" data-d="1" aria-label="Agregar uno de ${esc(p.nombre)}">+</button>
-              ${p.unidades_por_caja > 1 ? `<button type="button" class="mas-caja" data-d="${p.unidades_por_caja}" aria-label="Agregar una caja de ${p.unidades_por_caja}">+${p.unidades_por_caja}</button>` : ''}
-            </div>
+            <div><strong>${esc(p.nombre)}</strong><small>${p.tipo === 'BOTELLA' ? `${esc(p.presentacion)} · botellas` : esc(p.unidad)}${p.unidades_por_caja > 1 ? ` · caja de ${p.unidades_por_caja}` : ''}</small><small data-cajas>${enUnidades(n, p.unidades_por_caja)}</small></div>
+            <div class="pedir-campos">${p.unidades_por_caja > 1
+              ? paso(p, 'cj', Math.floor(n / p.unidades_por_caja), `Cajas de ${p.unidades_por_caja}`) + paso(p, 'un', n % p.unidades_por_caja, 'Unidades')
+              : paso(p, 'un', n, '')}</div>
           </div>`;
         }).join('')}
       </div>`).join('') || '<div class="tabla-vacia">Ningún producto coincide.</div>';
   }
 
-  function setCant(item, n) {
-    n = Math.max(0, Math.min(999, Math.floor(Number(n) || 0)));
+  /** Suma cajas × empaque + unidades de esa fila y lo guarda en unidades. */
+  function leerFila(item) {
+    const upc = Number(v.productos.find(p => p.id === item.dataset.id)?.unidades_por_caja) || 1;
+    const campo = k => Math.max(0, Math.floor(Number(item.querySelector(`[data-parte=${k}]`)?.value) || 0));
+    const n = Math.min(9999, campo('cj') * upc + campo('un'));
     v.cant[item.dataset.id] = n;
     if (!n) delete v.cant[item.dataset.id];
     item.classList.toggle('on', n > 0);
-    item.querySelector('[data-cajas]').textContent = fmtCajas(n, v.productos.find(p => p.id === item.dataset.id)?.unidades_por_caja);
-    const inp = item.querySelector('input');
-    if (document.activeElement !== inp) inp.value = n || '';
-    item.querySelector('[data-d="-1"]').disabled = !n;
+    item.querySelector('[data-cajas]').textContent = enUnidades(n, upc);
+    item.querySelectorAll('.stepper').forEach(s => { s.querySelector('[data-d="-1"]').disabled = !(Number(s.querySelector('input').value) > 0); });
     actualizarPie();
   }
 
   $('#lista').addEventListener('click', e => {
     const b = e.target.closest('[data-d]');
     if (!b) return;
-    const item = b.closest('.pedido-item');
-    setCant(item, (v.cant[item.dataset.id] || 0) + Number(b.dataset.d));
+    const inp = b.parentElement.querySelector('input');
+    inp.value = Math.max(0, Math.floor(Number(inp.value) || 0) + Number(b.dataset.d)) || '';
+    leerFila(b.closest('.pedido-item'));
   });
   $('#lista').addEventListener('input', e => {
-    if (e.target.matches('.stepper input')) setCant(e.target.closest('.pedido-item'), e.target.value);
+    if (e.target.matches('.stepper input')) leerFila(e.target.closest('.pedido-item'));
   });
   $('#q').addEventListener('input', e => { v.q = e.target.value; pintar(); });
   $('#limpiar').addEventListener('click', () => { v.cant = {}; borrador.del(clave); pintar(); actualizarPie(); });

@@ -78,7 +78,7 @@ Saltan aunque la app esté cerrada: al administrador del evento cuando un bar pi
 
 ## 🔁 Transferencias entre bares
 
-En la pantalla del bar, *Transferir entre bares*: **Pedir** (al bar se le acabó algo) o **Enviar**. El otro bar confirma y en ese momento el producto pasa de uno a otro; el depósito no cambia. También puede confirmar el admin del evento desde su panel.
+En la pantalla del bar, *Transferir entre bares*: **Pedir** (al bar se le acabó algo) o **Enviar**. El otro bar confirma y en ese momento el producto pasa de uno a otro; el depósito no cambia. También puede confirmar el admin del evento desde su panel. Si usted mismo lleva el producto, en su panel toque **Enviar a otro bar** en la tarjeta del bar que lo entrega: al bar de destino le aparece en su inicio y solo toca *Ya lo recibí*.
 
 - Solo unidades y botellas cerradas, y nunca más de lo que el bar recibió menos sus regalías. La app no sabe lo vendido hasta el cierre.
 - Con una transferencia sin confirmar no se puede cerrar ninguno de los dos bares, cambiar de jornada ni finalizar el evento.
@@ -385,7 +385,7 @@ Todo esto lo hace el **admin general** desde *Administración → Eventos y bare
   - El cierre usa estos precios y guarda el precio aplicado.
 - **Paquetes en el cierre:** paquetes vendidos = ⌊vendido ÷ tamaño⌋ (**hacia abajo**). Las unidades que no completan un paquete se informan como *"sueltas sin cobrar"*.
 - **Zonas:** al editar un bar se le puede poner zona (Arriba, Lounge, Afuera…). El reporte tiene la pestaña **Por zona**.
-- **Cajas y unidades en todo:** el depósito, los historiales, lo entregado a cada bar, los pedidos, las transferencias, el inventario inicial y el cierre muestran las dos (*"5 cajas = 120 unid."*). Al asignar, retirar, enviar, transferir, contar, ajustar y **anotar lo devuelto en el cierre** se puede escribir en cajas, en unidades o en ambas. Se guarda siempre en unidades; las cajas se calculan con las *unidades por caja* del producto. La cajera tiene un botón **+24** (una caja) en *Pedir*.
+- **Cajas y unidades en todo:** el depósito, los historiales, lo entregado a cada bar, los pedidos, las transferencias, el inventario inicial y el cierre muestran las dos (*"5 cajas = 120 unid."*). Al asignar, retirar, enviar, transferir, contar, ajustar y **anotar lo devuelto en el cierre** se puede escribir en cajas, en unidades o en ambas. Se guarda siempre en unidades; las cajas se calculan con las *unidades por caja* del producto. En *Pedir*, la cajera tiene un campo de cajas y otro de unidades, y ve el total que la app entiende.
 
 ## Cómo probar la Etapa 7
 

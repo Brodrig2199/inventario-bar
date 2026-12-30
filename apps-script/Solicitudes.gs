@@ -57,7 +57,7 @@ function actionSolicitudesCrear_(ctx, d) {
       if (!p || !isTrue_(p.activo) || p.tipo === 'SERVICIO') throw new AppError('Producto no disponible para pedir.', 'VALIDATION');
       const c = num_(it.cantidad, 'Cantidad de ' + p.nombre, { min: 0, int: true });
       if (c === 0) return;
-      if (c > 999) throw new AppError('Cantidad demasiado alta para ' + p.nombre + '.', 'VALIDATION');
+      if (c > 9999) throw new AppError('Cantidad demasiado alta para ' + p.nombre + '.', 'VALIDATION');
       if (vistos[p.id]) throw new AppError(p.nombre + ' aparece dos veces.', 'VALIDATION');
       vistos[p.id] = true;
       lineas.push({ producto_id: p.id, cant_pedida: c });

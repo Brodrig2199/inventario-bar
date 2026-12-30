@@ -5,6 +5,7 @@
  * Dos formas de empezar, y SIEMPRE confirma el otro bar (o un administrador del evento):
  *   ENVIAR: el bar que tiene el producto registra el envío → el otro bar confirma que lo recibió.
  *   PEDIR : el bar que se quedó sin producto lo pide → el bar que lo tiene confirma que lo entregó.
+ * Un administrador del evento también puede registrar un ENVIAR desde cualquier bar: el bar de destino solo confirma que llegó.
  * El inventario se mueve al confirmar (no antes).
  *
  * Estados: PENDIENTE → RECIBIDA | RECHAZADA (el otro bar o el admin) | CANCELADA (quien la inició).
@@ -67,13 +68,14 @@ function transferenciaPendiente_(id) {
 /** data: { bar_id (el que la inicia), otro_bar_id, modo: 'ENVIAR'|'PEDIR', items:[{producto_id, cantidad}], nota } */
 function actionTransferenciasCrear_(ctx, d) {
   return withLock_(function () {
-    const mio = requireCajera_(ctx, d.bar_id);
+    const modo = String(d.modo || 'ENVIAR').toUpperCase();
+    // Pedir lo hace solo el propio bar; enviar, también un administrador del evento
+    const mio = modo === 'ENVIAR' ? requireAccesoBar_(ctx, d.bar_id) : requireCajera_(ctx, d.bar_id);
     const o = barOperable_(mio.id);
     const otro = Db.byId('Bares', d.otro_bar_id);
     if (!otro || otro.evento_id !== mio.evento_id) throw new AppError('Elija otro bar de este evento.', 'VALIDATION');
     if (otro.id === mio.id) throw new AppError('Elija un bar distinto al suyo.', 'VALIDATION');
     barOperable_(otro.id);
-    const modo = String(d.modo || 'ENVIAR').toUpperCase();
     if (modo !== 'ENVIAR' && modo !== 'PEDIR') throw new AppError('Tipo de transferencia no válido.', 'VALIDATION');
     const origen = modo === 'ENVIAR' ? mio : otro;
     const destino = modo === 'ENVIAR' ? otro : mio;
@@ -154,11 +156,16 @@ function actionTransferenciasRechazar_(ctx, d) {
   });
 }
 
+/** El bar que la inició, o el administrador que la registró. */
+function puedeCancelarTransferencia_(ctx, t) {
+  return ctx.cajeraBares.indexOf(barQueInicia_(t)) !== -1 || (t.creado_por === ctx.email && esAdminEvento_(ctx, t.evento_id));
+}
+
 /** Quien la inició se arrepiente mientras sigue pendiente. data: { id } */
 function actionTransferenciasCancelar_(ctx, d) {
   return withLock_(function () {
     const t = transferenciaPendiente_(d.id);
-    requireCajera_(ctx, barQueInicia_(t));
+    if (!puedeCancelarTransferencia_(ctx, t)) throw new AppError('Solo puede cancelarla quien la inició.', 'FORBIDDEN');
     Db.update('Transferencias', t, { estado: 'CANCELADA', atendido_por: ctx.email, atendido_nombre: ctx.nombre, atendido_en: nowStr_() });
     bumpVersion_(t.evento_id);
     return { id: t.id, estado: 'CANCELADA' };
@@ -187,7 +194,7 @@ function actionTransferenciasListar_(ctx, d) {
     o.destino = (bares[t.bar_destino_id] || {}).nombre || t.bar_destino_id;
     o.confirma = (bares[barQueConfirma_(t)] || {}).nombre || '';
     o.puedeConfirmar = t.estado === 'PENDIENTE' && (esAdminEvento_(ctx, ev.id) || ctx.cajeraBares.indexOf(barQueConfirma_(t)) !== -1);
-    o.puedeCancelar = t.estado === 'PENDIENTE' && ctx.cajeraBares.indexOf(barQueInicia_(t)) !== -1;
+    o.puedeCancelar = t.estado === 'PENDIENTE' && puedeCancelarTransferencia_(ctx, t);
     o.items = [];
     return o;
   });
