@@ -63,6 +63,15 @@ En la tarjeta *Jornada actual* del evento, botón *Poner inventario inicial* (al
 - Es opcional: sin conteo, se toma lo que había en el depósito al abrir la jornada.
 - En *Ver todas las jornadas*, el enlace *Inventario* muestra el de cada jornada anterior.
 
+## 🔔 Notificaciones en el teléfono
+
+Saltan aunque la app esté cerrada: al administrador del evento cuando un bar pide o confirma que recibió, y al bar cuando su pedido va en camino o se rechaza.
+
+- **Activar:** cada persona, en cada equipo, toca *Activar notificaciones* y acepta el permiso. *Probar* manda una de prueba.
+- **iPhone (iOS 16.4 o más):** primero *Compartir → Agregar a inicio* y abrir la app desde ese ícono.
+- No hay nada que configurar: el servidor crea su clave solo y la guarda en las propiedades del script. El servicio de notificaciones del navegador (Google, Apple, Mozilla o Microsoft) solo recibe un toque vacío; el texto lo pide el teléfono directamente al Web App.
+- Al salir de la app, ese equipo deja de recibir. Los que entraron con código dejan de recibir a las 16 horas o si el código cambia.
+
 ## 🔁 Transferencias entre bares
 
 En la pantalla del bar, *Transferir entre bares*: **Pedir** (al bar se le acabó algo) o **Enviar**. El otro bar confirma y en ese momento el producto pasa de uno a otro; el depósito no cambia. También puede confirmar el admin del evento desde su panel.
@@ -263,6 +272,8 @@ Respuesta: `{ "ok": true, "data": … }` o `{ "ok": false, "error": "mensaje", "
 | `regalias.listar` / `regalias.anular` | 10 | `{bar_id}` o `{evento_id}` · `{id, motivo}` |
 | `inicial.get` | 10 | Admin general o del evento: `{evento_id, jornada_id?}` → productos para contar y balance de la jornada (la actual si no se indica) |
 | `inicial.confirmar` | 10 | Admin general o del evento: `{evento_id, jornada_id?, nota?, items:[{producto_id, sistema, cantidad}]}` |
+| `avisos.clave` / `avisos.activar` / `avisos.probar` | 10 | Cualquier sesión: clave pública, registrar este equipo `{endpoint}` y mandarle una prueba |
+| `avisos.leer` / `avisos.quitar` | 10 | Sin sesión, con el `{endpoint}` secreto del navegador: recoger el texto de sus avisos o darlo de baja |
 | `demo.info` / `demo.activar` | demo | Solo admin general (con su cuenta): estado del modo demo y usuarios demo · activar o desactivar |
 
 ## Cómo probar la Etapa 2

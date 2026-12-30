@@ -2,6 +2,7 @@
 import { call } from '../api.js';
 import { $, esc, render, toast, fmtFecha, fmtNum, badge, modal, isModalOpen, confirmar, hace, borrador, beep, sonidoActivo, setSonido, fmtCajas } from '../ui.js';
 import { verEntregado } from './entregado.js';
+import { tarjetaAvisos } from '../avisos.js';
 import { avisarTransferencias } from './transferencias.js';
 
 const ESTADO_TXT = { PENDIENTE: 'Pendiente', EN_CAMINO: 'En camino', RECIBIDA: 'Recibida', DESPACHADA: 'Despachada', RECHAZADA: 'Rechazada', CANCELADA: 'Cancelada' };
@@ -97,6 +98,7 @@ export function vistaBar(state, ev, bar) {
       ${cerrado ? '<p class="alert alert-warn">Este bar está cerrado. Solo puede consultar.</p>' : ''}
 
       <div id="camino"></div>
+      <div id="avisos"></div>
       <div class="acciones-grandes">
         <a class="accion accion-primaria" href="#/bar/${esc(bar.id)}/pedir" ${cerrado ? 'aria-disabled="true"' : ''}>
           <span>➕</span><strong>Pedir suministros</strong><small>Enviar una solicitud al administrador</small>
@@ -147,6 +149,7 @@ export function vistaBar(state, ev, bar) {
       $('#trf-txt').textContent = n ? `${n} por confirmar` : r.pendientes.length ? `${r.pendientes.length} esperando al otro bar` : 'Pedir o enviar producto a otro bar';
     } catch { /* se reintenta en el próximo ciclo */ }
   }
+  tarjetaAvisos($('#avisos'));
   accionRecibir($('#camino'), cargar);
   cargar();
   cargarTransferencias();

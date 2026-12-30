@@ -12,6 +12,7 @@ import { vistaRegalias } from './views/regalias.js';
 import { vistaProductos } from './views/productos.js';
 import { vistaDeposito } from './views/deposito.js';
 import { vistaEventos, vistaEventoAdmin } from './views/eventos.js';
+import { sincronizarAvisos, pausarAvisos } from './avisos.js';
 import { vistaInicial } from './views/inicial.js';
 import { vistaAsignar } from './views/asignar.js';
 import { vistaAdmins } from './views/admins.js';
@@ -161,6 +162,7 @@ async function entrar() {
   }
   mostrarTopbar(state.me);
   pintarBarraDemo();
+  sincronizarAvisos();
   startPolling();
   route();
 }
@@ -202,6 +204,7 @@ async function recargarPermisos(cambios) {
 }
 
 function salir() {
+  pausarAvisos();
   stopPolling();
   setDemoComo('');
   $('#demo-bar').hidden = true;
@@ -247,6 +250,7 @@ function configIncompleta() {
 
 async function boot() {
   if ('serviceWorker' in navigator) {
+    navigator.serviceWorker.addEventListener('message', e => { if (e.data?.ir && state.me) location.hash = e.data.ir; });
     navigator.serviceWorker.register('./sw.js').catch(err => console.warn('SW:', err));
   }
   if (configIncompleta()) {

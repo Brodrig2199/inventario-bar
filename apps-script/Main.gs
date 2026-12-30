@@ -72,6 +72,10 @@ function routes_() {
   'regalias.anular': actionRegaliasAnular_,
   'inicial.get': actionInicialGet_,
   'inicial.confirmar': actionInicialConfirmar_,
+  // Notificaciones en el teléfono
+  'avisos.clave': actionAvisosClave_,
+  'avisos.activar': actionAvisosActivar_,
+  'avisos.probar': actionAvisosProbar_,
   // Modo demo
   'demo.info': actionDemoInfo_,
   'demo.activar': actionDemoActivar_
@@ -88,8 +92,11 @@ function doPost(e) {
     } catch (err) {
       throw new AppError('Petición mal formada.', 'BAD_REQUEST');
     }
-    // Única acción sin sesión: cambia el código de un bar por una sesión de cajera de ese bar
+    AVISOS_COLA_ = [];
+    // Acciones sin sesión: entrar con el código de un bar, y las del teléfono con su propia dirección de avisos
     if (req.action === 'codigo.entrar') return responder_({ ok: true, data: actionCodigoEntrar_(req.data || {}) });
+    if (req.action === 'avisos.leer') return responder_({ ok: true, data: actionAvisosLeer_(req.data || {}) });
+    if (req.action === 'avisos.quitar') return responder_({ ok: true, data: actionAvisosQuitar_(req.data || {}) });
     const routes = routes_();
     const handler = Object.prototype.hasOwnProperty.call(routes, req.action) ? routes[req.action] : null;
     if (!handler) throw new AppError('Acción desconocida: ' + req.action, 'BAD_ACTION');
@@ -107,6 +114,7 @@ function doPost(e) {
         : 'El correo ' + ctx.email + ' no tiene una asignación activa. Pida acceso al administrador.', ctx.demo ? 'DEMO_SIN_ACCESO' : 'NO_ACCESS');
     }
     out = { ok: true, data: handler(ctx, req.data || {}, ident) };
+    enviarAvisos_();
   } catch (err) {
     if (err instanceof AppError) {
       out = { ok: false, error: err.message, code: err.code };

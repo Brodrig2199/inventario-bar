@@ -9,6 +9,9 @@ const CONFIG = {
   // ID de la hoja de cálculo. Vacío = usa la hoja a la que está vinculado este script.
   SPREADSHEET_ID: '',
 
+  // Dirección pública del sitio (identifica al remitente de las notificaciones ante Google/Apple/Mozilla).
+  SITIO_URL: 'https://inventario-bar.onrender.com',
+
   // Zona horaria para registrar fechas legibles en las hojas.
   ZONA_HORARIA: 'America/Panama',
 

@@ -60,18 +60,20 @@ const SCHEMA = {
     'precio_botella', 'actualizado_por', 'actualizado_en'],
   Bitacora: ['fecha', 'accion', 'entidad', 'entidad_id', 'detalle_json', 'usuario_email', 'usuario_nombre'],
   // Informes generados en Google Drive (Etapa 9)
+  // Teléfonos/equipos con notificaciones. email = correo o codigo:BAR-xxxx; vence y sello solo para sesiones con código de bar
+  Dispositivos: ['id', 'endpoint', 'email', 'nombre', 'activo', 'vence', 'sello', 'creado_en', 'actualizado_en'],
   Informes: ['id', 'evento_id', 'jornada_id', 'titulo', 'pestanas', 'archivo_id', 'url', 'creado_por', 'creado_nombre', 'creado_en']
 };
 
 /** Columnas que se guardan como texto plano (evita que Sheets convierta ids/fechas). */
-const TEXT_COL_RE = /^(id|.*_id|fecha|.*_en|email|.*_por|clave|dev_fracciones|.*_json|efectivo_desglose|persona|codigo|nota|nota_.*|motivo|motivo_.*|nombre|.*_nombre|lugar|zona|presentacion)$/;
+const TEXT_COL_RE = /^(id|.*_id|fecha|.*_en|email|.*_por|clave|dev_fracciones|.*_json|efectivo_desglose|persona|codigo|nota|nota_.*|motivo|motivo_.*|nombre|.*_nombre|lugar|zona|presentacion|endpoint|sello)$/;
 
 /** Textos libres que Sheets pudo convertir en fecha ("Viernes 04/12") antes de guardarse como texto: setup() los repara. */
 const TEXTO_LIBRE_RE = /^(nombre|.*_nombre|lugar|zona|presentacion)$/;
 
 /** Hojas que nadie debe editar a mano (solo el sistema). */
 const PROTECTED_SHEETS = ['Deposito', 'BotellasAbiertas', 'Movimientos', 'Cierres', 'CierreDetalle', 'CierreConsumos', 'Bitacora',
-  'Transferencias', 'TransferenciaDetalle', 'Regalias', 'InventarioInicial'];
+  'Transferencias', 'TransferenciaDetalle', 'Regalias', 'InventarioInicial', 'Dispositivos'];
 
 class AppError extends Error {
   constructor(message, code) {

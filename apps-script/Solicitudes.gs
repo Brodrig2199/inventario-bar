@@ -74,6 +74,7 @@ function actionSolicitudesCrear_(ctx, d) {
     Db.insertMany('SolicitudDetalle', lineas.map(function (l) {
       return { solicitud_id: s.id, producto_id: l.producto_id, cant_pedida: l.cant_pedida, cant_despachada: '' };
     }));
+    avisar_(ctx, { evento_id: bar.evento_id }, { titulo: bar.nombre + ' pide insumos', texto: textoItems_(lineas.map(function (l) { return { producto_id: l.producto_id, pedido: l.cant_pedida }; })) + (s.nota ? ' · ' + s.nota : ''), url: '#/evento/' + bar.evento_id, tag: s.id });
     bumpVersion_(bar.evento_id);
     return { id: s.id };
   });
@@ -189,6 +190,7 @@ function actionSolicitudesDespachar_(ctx, d) {
       estado: 'EN_CAMINO', atendido_por: ctx.email, atendido_nombre: ctx.nombre, atendido_en: nowStr_(),
       nota_despacho: String(d.nota || '').trim().slice(0, 300)
     });
+    avisar_(ctx, { bar_id: s.bar_id }, { titulo: '🚚 Va en camino a ' + o.bar.nombre, texto: textoItems_(lineas.map(function (l) { return { producto_id: l.producto_id, pedido: Number(l.cant_pedida), enviado: Number(l.cant_despachada) }; })) + '. Confirme cuando le llegue.', url: '#/bar/' + s.bar_id, tag: s.id });
     bumpVersion_(s.evento_id);
     return { id: s.id, estado: 'EN_CAMINO' };
   });
@@ -208,6 +210,7 @@ function actionSolicitudesRecibir_(ctx, d) {
     Db.update('Solicitudes', s, {
       estado: 'RECIBIDA', recibido_por: ctx.email, recibido_nombre: ctx.nombre, recibido_en: nowStr_(), nota_recepcion: textoLibre_(d.nota, 300)
     });
+    avisar_(ctx, { evento_id: s.evento_id }, { titulo: '✔ ' + Db.byId('Bares', s.bar_id).nombre + ' recibió la mercancía', texto: s.nota_recepcion ? 'Ojo: ' + s.nota_recepcion : 'Confirmó ' + ctx.nombre + '.', url: '#/evento/' + s.evento_id, tag: s.id });
     bumpVersion_(s.evento_id);
     return { id: s.id, estado: 'RECIBIDA' };
   });
@@ -222,6 +225,7 @@ function actionSolicitudesRechazar_(ctx, d) {
       estado: 'RECHAZADA', atendido_por: ctx.email, atendido_nombre: ctx.nombre, atendido_en: nowStr_(),
       motivo_rechazo: String(d.motivo || '').trim().slice(0, 300)
     });
+    avisar_(ctx, { bar_id: s.bar_id }, { titulo: '✖ Pedido rechazado', texto: s.motivo_rechazo || 'Hable con el administrador del evento.', url: '#/bar/' + s.bar_id + '/solicitudes', tag: s.id });
     bumpVersion_(s.evento_id);
     return { id: s.id, estado: 'RECHAZADA' };
   });

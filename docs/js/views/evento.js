@@ -2,6 +2,7 @@
 // Cierres en la Etapa 5.
 import { call } from '../api.js';
 import { $, $$, esc, render, toast, fmtFecha, fmtNum, fmtFrac, fmtMoney, badge, modal, sonidoActivo, setSonido, beep, hace, tituloContador, fmtCajas, conBoton } from '../ui.js';
+import { tarjetaAvisos } from '../avisos.js';
 import { verEntregado } from './entregado.js';
 import { tarjetaJornadas } from './jornadas.js';
 import { tarjetaTransferencia, accionesTransferencia, avisarTransferencias } from './transferencias.js';
@@ -28,6 +29,7 @@ export function vistaEvento(state, ev) {
         </label>
       </div>
 
+      <div id="avisos"></div>
       <div class="card jornada-card" id="jornadas"></div>
 
       <h2>Solicitudes pendientes <span class="contador" id="n-pend">0</span></h2>
@@ -57,6 +59,7 @@ export function vistaEvento(state, ev) {
       </a>
     </section>`);
   $('#sonido').addEventListener('change', e => setSonido(e.target.checked));
+  tarjetaAvisos($('#avisos'));
   const jor = tarjetaJornadas($('#jornadas'), { eventoId: ev.id, puedeEditar: state.me.esAdmin, finalizado: ev.estado === 'FINALIZADO', alCambiar: () => { cargarBares(); cargarSolicitudes(); } });
 
   /* ---------- Solicitudes ---------- */
