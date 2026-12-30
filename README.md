@@ -63,7 +63,7 @@ En la tarjeta *Jornada actual* del evento, botón *Poner inventario inicial* (al
 - Es opcional: sin conteo, se toma lo que había en el depósito al abrir la jornada.
 - En *Ver todas las jornadas*, el enlace *Inventario* muestra el de cada jornada anterior.
 
-- **+ Agregar producto** (admin general): crea productos nuevos desde el mismo conteo, uno tras otro, con la cantidad que hay.
+- **+ Agregar producto** (admin general, o el del evento sin costos): crea productos nuevos desde el mismo conteo, uno tras otro, con la cantidad que hay.
 - **Empezar en 0:** pone en 0 las casillas del conteo; nada cambia hasta tocar *Arrancar*.
 - **Poner todo en 0** (admin general, en Depósito o en esta pantalla): vacía el depósito y, si se marca, también los bares abiertos. No borra productos ni historial, y las jornadas en curso vuelven a pedir su inventario inicial (salvo las que ya tienen un bar cerrado o producto en los bares).
 

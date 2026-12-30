@@ -62,8 +62,18 @@ function actionProductosList_(ctx, d) {
   });
 }
 
+/**
+ * Crear o editar. Admin general. El admin de un evento solo puede CREAR (desde el inventario inicial, data.evento_id),
+ * sin costos; editar, desactivar y poner costos sigue siendo del general.
+ */
 function actionProductosSave_(ctx, d) {
-  requireAdmin_(ctx);
+  if (!ctx.esAdmin) {
+    if (d.id || !d.evento_id) requireAdmin_(ctx);
+    requireAdminEvento_(ctx, d.evento_id);
+    const evento = Db.byId('Eventos', d.evento_id);
+    if (!evento || evento.estado === 'FINALIZADO') throw new AppError('El evento está finalizado.', 'VALIDATION');
+    d = Object.assign({}, d, { costo_caja: '', impuesto_pct: '', activo: true });
+  }
   return withLock_(function () {
     const nombre = String(d.nombre || '').trim();
     if (!nombre) throw new AppError('El nombre es obligatorio.', 'VALIDATION');
@@ -139,7 +149,7 @@ function actionProductosSave_(ctx, d) {
     if (fila && fila.producto_nombre !== p.nombre) Db.update('Deposito', fila, { producto_nombre: p.nombre });
 
     bumpVersion_(null);
-    return productoPublico_(p);
+    return productoPublico_(p, ctx);
   });
 }
 

@@ -37,7 +37,7 @@ export function vistaInicial(state, eventoId, jornadaId = '') {
       ${d.confirmado ? `<p class="alert alert-warn">Está corrigiendo el inventario que confirmó ${esc(d.confirmado.nombre)} (${esc(fmtFecha(d.confirmado.en))}).</p>` : ''}
       <div class="toolbar"><div class="grow">${d.productos.length ? '<input type="search" id="q" placeholder="Buscar producto" aria-label="Buscar producto">' : ''}</div>
         ${d.productos.length ? '<button class="btn" id="ceros">Empezar en 0</button>' : ''}
-        ${state.me.esAdmin ? '<button class="btn btn-primary" id="agregar">+ Agregar producto</button>' : ''}</div>
+        <button class="btn btn-primary" id="agregar">+ Agregar producto</button></div>
       ${d.productos.length ? `
       <div class="tabla-wrap"><table class="tabla">
         <thead><tr><th>Producto</th><th class="num">La app dice</th><th class="num">Hay en realidad</th><th class="num">Diferencia</th></tr></thead>
@@ -50,7 +50,7 @@ export function vistaInicial(state, eventoId, jornadaId = '') {
           </tr>`).join('')}</tbody>
       </table></div>
       <p class="muted">Ponga 0 si no hay. ${state.me.esAdmin ? 'Las botellas abiertas se corrigen en <a href="#/deposito">Depósito</a>. Los productos se editan en <a href="#/productos">Productos</a>.'
-        : 'Si falta un producto o hay que corregir una botella abierta, avise al administrador general.'}</p>
+        : 'Si hay que corregir una botella abierta o un producto que ya existe, avise al administrador general.'}</p>
       <div class="sticky-foot"><span id="pie"></span>
         <span>${d.confirmado ? '<button class="btn" id="cancelar">Cancelar</button> ' : ''}<button class="btn btn-primary" id="arrancar">Arrancar con este inventario</button></span></div>`
         : '<div class="tabla-vacia">Todavía no hay productos en el catálogo.</div>'}`;
@@ -110,7 +110,7 @@ export function vistaInicial(state, eventoId, jornadaId = '') {
         nuevos.add(p.id);
         borrador.set(clave, { ...borrador.get(clave), [p.id]: { sistema: 0, valor: String(cantidad) } });
         cargar();
-      }, { conCantidad: true, varios: true });
+      }, { conCantidad: true, varios: true, eventoId: state.me.esAdmin ? '' : eventoId });
     }
     if (e.target.id !== 'arrancar') return;
     const f = leer();

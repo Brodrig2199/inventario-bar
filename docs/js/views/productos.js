@@ -109,7 +109,7 @@ export function vistaProductos() {
 
 /**
  * Crear o editar un producto. opts (al crear desde el inventario inicial): { conCantidad: pide cuántas hay, varios: permite
- * "Guardar y agregar otro", base: datos que se repiten, hechos: nombres ya agregados }. alGuardar(producto, cantidad)
+ * "Guardar y agregar otro", eventoId: lo crea el admin de ese evento, sin costos, base: datos que se repiten, hechos: nombres ya agregados }. alGuardar(producto, cantidad)
  */
 export function formProducto(p, todos, alGuardar, opts = {}) {
   const esNuevo = !p;
@@ -168,14 +168,14 @@ export function formProducto(p, todos, alGuardar, opts = {}) {
         <small>Unidades o botellas cerradas, no cajas. Se guarda al arrancar el inventario.</small></label></div>` : ''}
 
       <fieldset class="grupo">
-        <legend>Empaque y costo <small>(solo lo ve el administrador general)</small></legend>
+        <legend>${opts.eventoId ? 'Empaque' : 'Empaque y costo <small>(solo lo ve el administrador general)</small>'}</legend>
         <div class="row3">
           <label class="field" data-sec="UNIDAD BOTELLA"><span>Unidades por caja</span><input name="unidades_por_caja" type="number" min="1" step="1" inputmode="numeric" value="${esc(p.unidades_por_caja || 1)}" required></label>
-          <label class="field"><span id="lbl-costo">Costo por caja (USD)</span><input name="costo_caja" type="number" min="0" step="0.01" inputmode="decimal" value="${val('costo_caja')}" placeholder="Opcional"></label>
-          <label class="field"><span>Impuesto (%)</span><input name="impuesto_pct" type="number" min="0" max="100" step="0.01" inputmode="decimal" value="${esc(p.impuesto_pct || 0)}" list="impuestos">
+          <label class="field" ${opts.eventoId ? 'hidden' : ''}><span id="lbl-costo">Costo por caja (USD)</span><input name="costo_caja" type="number" min="0" step="0.01" inputmode="decimal" value="${val('costo_caja')}" placeholder="Opcional"></label>
+          <label class="field" ${opts.eventoId ? 'hidden' : ''}><span>Impuesto (%)</span><input name="impuesto_pct" type="number" min="0" max="100" step="0.01" inputmode="decimal" value="${esc(p.impuesto_pct || 0)}" list="impuestos">
             <datalist id="impuestos"><option value="0"><option value="7"><option value="10"></datalist></label>
         </div>
-        <p class="hint" id="costo-hint"></p>
+        <p class="hint" id="costo-hint" ${opts.eventoId ? 'hidden' : ''}></p>
       </fieldset>`,
     submit: opts.varios ? 'Guardar y terminar' : esNuevo ? 'Crear producto' : 'Guardar cambios',
     onOpen(form) {
@@ -238,7 +238,7 @@ export function formProducto(p, todos, alGuardar, opts = {}) {
     },
     async onSubmit(datos) {
       const { cantidad_inicial: cantidad, ...campos } = datos;
-      const r = await call('productos.save', { ...campos, id: p.id });
+      const r = await call('productos.save', { ...campos, id: p.id, evento_id: opts.eventoId });
       toast(esNuevo ? `Producto "${r.nombre}" creado` : 'Cambios guardados', 'ok');
       alGuardar(r, Number(cantidad) || 0);
       if (otro) {
