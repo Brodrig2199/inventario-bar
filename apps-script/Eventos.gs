@@ -69,6 +69,7 @@ function actionEventosGet_(ctx, d) {
   Db.all('Solicitudes').forEach(function (s) {
     if (s.evento_id === ev.id && s.estado === 'PENDIENTE') pendientes[s.bar_id] = (pendientes[s.bar_id] || 0) + 1;
   });
+  const usados = baresUsados_();
   const bares = Db.all('Bares')
     .filter(function (b) { return b.evento_id === ev.id; })
     .sort(function (a, b) { return Number(a.orden || 0) - Number(b.orden || 0); })
@@ -77,6 +78,7 @@ function actionEventosGet_(ctx, d) {
       o.cajeras = asigs.filter(function (a) { return a.rol === 'CAJERA' && a.bar_id === b.id; });
       o.solicitudes_pendientes = pendientes[b.id] || 0;
       o.tiene_codigo = !!codigoDe_(b);
+      o.usado = !!usados[b.id];
       const c = b.cierre_vigente_id ? Db.byId('Cierres', b.cierre_vigente_id) : null;
       o.cierre = c ? { id: c.id, total_venta: Number(c.total_venta || 0), diferencia: c.diferencia === '' ? null : Number(c.diferencia),
         cerrado_nombre: c.cerrado_nombre, cerrado_en: c.cerrado_en } : null;
@@ -209,7 +211,7 @@ function actionBaresSave_(ctx, d) {
 
 /**
  * Cuántas cajas (bares) va a haber en total: crea las que falten como "Bar N", cada una con su código. Admin general o del evento.
- * No quita: para eso está bares.delete (admin general). data: { evento_id, total }
+ * No quita: para eso está bares.delete. data: { evento_id, total }
  */
 function actionBaresCantidad_(ctx, d) {
   requireAdminEvento_(ctx, d.evento_id);
@@ -220,7 +222,7 @@ function actionBaresCantidad_(ctx, d) {
     const total = num_(d.total, 'Cantidad de cajas', { min: 1, int: true });
     if (total > 30) throw new AppError('Máximo 30 cajas por evento.', 'VALIDATION');
     const hermanos = Db.all('Bares').filter(function (b) { return b.evento_id === ev.id; });
-    if (total < hermanos.length) throw new AppError('El evento ya tiene ' + hermanos.length + ' cajas. Para quitar una, el administrador general la elimina en la gestión del evento.', 'VALIDATION');
+    if (total < hermanos.length) throw new AppError('El evento ya tiene ' + hermanos.length + ' cajas. Para quitar una sin usar, toque 🗑 en su tarjeta.', 'VALIDATION');
     const nombres = {};
     hermanos.forEach(function (b) { nombres[normCodigo_(b.nombre)] = true; });
     let orden = hermanos.reduce(function (m, b) { return Math.max(m, Number(b.orden || 0)); }, 0);
@@ -239,17 +241,21 @@ function actionBaresCantidad_(ctx, d) {
   });
 }
 
-/** Solo si el bar nunca tuvo movimientos ni solicitudes. Retira también a sus cajeras. */
+/** Bares con historial (inventario, pedidos, transferencias o regalías): { bar_id: true }. No se pueden eliminar. */
+function baresUsados_() {
+  const s = {};
+  ['Movimientos', 'Solicitudes', 'Regalias'].forEach(function (h) { Db.all(h).forEach(function (r) { if (r.bar_id) s[r.bar_id] = true; }); });
+  Db.all('Transferencias').forEach(function (t) { s[t.bar_origen_id] = true; s[t.bar_destino_id] = true; });
+  return s;
+}
+
+/** Solo si el bar nunca se usó. Retira también a sus cajeras. Admin general o del evento. */
 function actionBaresDelete_(ctx, d) {
-  requireAdmin_(ctx);
   return withLock_(function () {
     const bar = Db.byId('Bares', d.id);
     if (!bar) throw new AppError('Bar no encontrado.', 'NOT_FOUND');
-    const usado = Db.all('Movimientos').some(function (m) { return m.bar_id === bar.id; }) ||
-      Db.all('Solicitudes').some(function (s) { return s.bar_id === bar.id; }) ||
-      Db.all('Transferencias').some(function (t) { return t.bar_origen_id === bar.id || t.bar_destino_id === bar.id; }) ||
-      Db.all('Regalias').some(function (r) { return r.bar_id === bar.id; });
-    if (usado) throw new AppError('No se puede eliminar: el bar ya tiene inventario o solicitudes registradas.', 'VALIDATION');
+    requireAdminEvento_(ctx, bar.evento_id);
+    if (baresUsados_()[bar.id]) throw new AppError('No se puede eliminar: el bar ya tiene inventario o solicitudes registradas.', 'VALIDATION');
     const now = nowStr_();
     Db.all('Asignaciones').forEach(function (a) {
       if (a.bar_id === bar.id && isTrue_(a.activo)) Db.update('Asignaciones', a, { activo: false, retirado_por: ctx.email, retirado_en: now });

@@ -193,11 +193,7 @@ export function vistaEventoAdmin(state, eventoId) {
       try { await call('bares.codigo', { bar_id: b.id, quitar: true }); toast('Código quitado', 'ok'); cargar(); } catch (err) { toast(err.message, 'err', 6000); }
       return;
     }
-    if (t.dataset.borrar) {
-      const b = data.bares.find(x => x.id === t.dataset.borrar);
-      if (!(await confirmar('Eliminar bar', `¿Eliminar ${b.nombre}? Solo es posible si todavía no recibió inventario.`, { submit: 'Eliminar', peligro: true }))) return;
-      try { await call('bares.delete', { id: b.id }); toast('Bar eliminado', 'ok'); cargar(); } catch (err) { toast(err.message, 'err', 5000); }
-    }
+    if (t.dataset.borrar) return eliminarBar(data.bares.find(x => x.id === t.dataset.borrar), cargar);
     if (t.dataset.quitar) {
       if (!(await confirmar('Quitar acceso', `${t.dataset.email} dejará de ver este evento/bar de inmediato.`, { submit: 'Quitar', peligro: true }))) return;
       try { await call('asignaciones.remove', { id: t.dataset.quitar }); toast('Acceso retirado', 'ok'); cargar(); } catch (err) { toast(err.message, 'err'); }
@@ -241,6 +237,12 @@ export function formCantidad(eventoId, actuales, alGuardar) {
       });
     }
   });
+}
+
+/** Elimina una caja que nunca se usó. */
+export async function eliminarBar(bar, alTerminar) {
+  if (!(await confirmar('Eliminar bar', `¿Eliminar ${bar.nombre}? Su código dejará de servir. Solo es posible si nunca recibió inventario ni hizo pedidos.`, { submit: 'Eliminar', peligro: true }))) return;
+  try { await call('bares.delete', { id: bar.id }); toast(`${bar.nombre} eliminado`, 'ok'); alTerminar(); } catch (err) { toast(err.message, 'err', 5000); }
 }
 
 /** Copia el enlace del sitio y el código de un bar, listo para enviar. */

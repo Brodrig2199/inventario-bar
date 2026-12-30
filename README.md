@@ -245,7 +245,7 @@ Respuesta: `{ "ok": true, "data": … }` o `{ "ok": false, "error": "mensaje", "
 | `eventos.save` | 3 | Crear (`n_bares` crea "Bar 1…N") o editar `{id, nombre, tipo_actividad, fecha, lugar}` |
 | `eventos.estado` | 3 | `PLANIFICADO`/`ACTIVO`/`FINALIZADO`. No finaliza si hay bares abiertos con inventario |
 | `bares.cantidad` | 12 | Admin general o del evento: `{evento_id, total}` crea las cajas que falten (Bar N) con su código. No quita |
-| `bares.save` / `bares.delete` | 3 | Agregar o renombrar; eliminar solo si nunca tuvo inventario ni solicitudes |
+| `bares.save` / `bares.delete` | 3 | Agregar o renombrar (admin general); eliminar solo si nunca se usó (admin general o del evento) |
 | `asignaciones.add` / `asignaciones.remove` | 3 | Personal del evento: `rol` `ADMIN_EVENTO` o `CAJERA` (con `bar_id`). El acceso cambia en el siguiente ciclo de polling |
 | `admins.list` / `admins.add` / `admins.remove` | 3 | Administradores generales (no puede quitarse a sí mismo) |
 | `inventario.asignar` | 3 | `{bar_id, modo: 'asignar'\|'retirar', items:[{producto_id, cantidad}], abiertas:[botella_id], nota}`. Todo o nada |

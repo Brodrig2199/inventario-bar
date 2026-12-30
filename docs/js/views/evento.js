@@ -4,7 +4,7 @@ import { call } from '../api.js';
 import { $, $$, esc, render, toast, fmtFecha, fmtNum, fmtFrac, fmtMoney, badge, modal, sonidoActivo, setSonido, beep, hace, tituloContador, fmtCajas, conBoton } from '../ui.js';
 import { tarjetaAvisos } from '../avisos.js';
 import { verEntregado } from './entregado.js';
-import { formCantidad, copiarCodigo } from './eventos.js';
+import { formCantidad, copiarCodigo, eliminarBar } from './eventos.js';
 import { tarjetaJornadas } from './jornadas.js';
 import { tarjetaTransferencia, accionesTransferencia, avisarTransferencias } from './transferencias.js';
 import { listaRegalias } from './regalias.js';
@@ -274,7 +274,7 @@ export function vistaEvento(state, ev) {
       if ($('#cajas')) $('#cajas').disabled = false;
       $('#bares').innerHTML = d.bares.map(b => `
         <div class="bar-card">
-          <div class="bar-card-head"><strong>${esc(b.nombre)}</strong>${badge(b.estado)}</div>
+          <div class="bar-card-head"><strong>${esc(b.nombre)}</strong><span>${badge(b.estado)}${b.usado === false && d.evento.estado !== 'FINALIZADO' ? ` <button class="icon-btn" data-borrar="${esc(b.id)}" title="Eliminar" aria-label="Eliminar ${esc(b.nombre)}">🗑</button>` : ''}</span></div>
           ${b.codigo && d.evento.estado !== 'FINALIZADO' ? `<small class="muted">Código para entrar</small>
           <div class="codigo-bar"><strong class="codigo">${esc(b.codigo)}</strong><button class="btn btn-sm" data-copiar="${esc(b.id)}">Copiar</button></div>` : ''}
           <small class="muted">Cajeras</small>
@@ -294,6 +294,8 @@ export function vistaEvento(state, ev) {
   $('#cajas')?.addEventListener('click', () => formCantidad(ev.id, bares.length, cargarBares));
   $('#bares').addEventListener('click', e => {
     const c = e.target.closest('[data-copiar]');
+    const x = e.target.closest('[data-borrar]');
+    if (x) return eliminarBar(bares.find(b => b.id === x.dataset.borrar), cargarBares);
     if (c) return copiarCodigo(bares.find(x => x.id === c.dataset.copiar), ev.nombre);
     const b = e.target.closest('[data-entregado]');
     if (b) verEntregado(b.dataset.entregado, `Lo entregado – ${b.dataset.nombre}`);
