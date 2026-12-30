@@ -123,6 +123,7 @@ function calcularCaja_(caja, dineroReportado, ventaContado) {
  * d.conteo: { producto_id: { cerradas, fracciones:[…], merma, botellas_completas, vendidos (sin inventario) } }
  * d.consumos: cortesías / consumo de personal / cuentas por cobrar que agrega el admin (ver valorizarConsumos_).
  *             Las regalías que el bar registró durante el evento se suman solas (ver Regalias.gs).
+ *             Lo mismo las mermas que reportó: conteo.merma es solo lo que el admin agrega aparte.
  * d.caja: cierre de caja (ver calcularCaja_)   ·   d.dinero_reportado: total simple (compatibilidad)
  *
  *   consumo  = entregado − devuelto
@@ -145,6 +146,12 @@ function calcularCierre_(bar, d) {
   if (Array.isArray(d.regalias_vistas) && d.regalias_vistas.join(',') !== regalias.map(function (r) { return r.regalia_id; }).join(',')) {
     throw new AppError('El bar registró o anuló una regalía mientras usted revisaba. Vuelva a revisar el cierre.', 'REGALIAS_CAMBIARON');
   }
+  const mermas = mermasBar_(bar.id, jornadaId);
+  if (Array.isArray(d.mermas_vistas) && d.mermas_vistas.join(',') !== mermas.map(function (r) { return r.id; }).join(',')) {
+    throw new AppError('El bar reportó o anuló una merma mientras usted revisaba. Vuelva a revisar el cierre.', 'REGALIAS_CAMBIARON');
+  }
+  const mermaBar = {};
+  mermas.forEach(function (r) { mermaBar[r.producto_id] = round4_((mermaBar[r.producto_id] || 0) + Number(r.equiv || 0)); });
   const manuales = (Array.isArray(d.consumos) ? d.consumos : []).map(function (c) { return c ? Object.assign({}, c, { regalia_id: '' }) : c; });
   const consumos = valorizarConsumos_(regalias.concat(manuales), prods, precios);
   const consumidoPor = {};
@@ -162,6 +169,12 @@ function calcularCierre_(bar, d) {
   Object.keys(consumidoPor).forEach(function (pid) {
     if (prods[pid].tipo !== 'SERVICIO' && !(ent[pid] && ent[pid].total > 0)) {
       throw new AppError('Hay cortesías/cuentas de ' + prods[pid].nombre + ', pero ese producto no fue entregado a este bar.', 'VALIDATION');
+    }
+  });
+
+  Object.keys(mermaBar).forEach(function (pid) {
+    if (!(ent[pid] && ent[pid].total > 0)) {
+      throw new AppError('El bar reportó merma de ' + (prods[pid] || {}).nombre + ', pero ya no tiene ese producto. Anule la merma o devuélvale el producto.', 'VALIDATION');
     }
   });
 
@@ -188,7 +201,7 @@ function calcularCierre_(bar, d) {
     if (p.tipo === 'UNIDAD') {
       const dev = num_(vacio_(c.cerradas) ? 0 : c.cerradas, 'Devuelto de ' + p.nombre, { min: 0, int: true });
       if (dev > e.total) throw new AppError(p.nombre + ': no se puede devolver ' + dev + ', solo se entregaron ' + e.total + '.', 'VALIDATION');
-      const merma = num_(vacio_(c.merma) ? 0 : c.merma, 'Merma de ' + p.nombre, { min: 0, int: true });
+      const merma = num_(vacio_(c.merma) ? 0 : c.merma, 'Merma de ' + p.nombre, { min: 0, int: true }) + (mermaBar[pid] || 0);
       const consumo = e.total - dev;
       const vendido = consumo - merma - cort;
       if (vendido < 0) {
@@ -222,7 +235,7 @@ function calcularCierre_(bar, d) {
       if (devTotal > e.total + EPS) {
         throw new AppError(p.nombre + ': lo devuelto (' + devTotal + ') supera lo entregado (' + e.total + ').', 'VALIDATION');
       }
-      const merma = round4_(num_(vacio_(c.merma) ? 0 : c.merma, 'Merma de ' + p.nombre, { min: 0 }));
+      const merma = round4_(num_(vacio_(c.merma) ? 0 : c.merma, 'Merma de ' + p.nombre, { min: 0 }) + (mermaBar[pid] || 0));
       const consumo = round4_(e.total - devTotal);
       const vendido = round4_(consumo - merma - cort);
       if (vendido < -EPS) {
@@ -276,6 +289,7 @@ function calcularCierre_(bar, d) {
   const caja = calcularCaja_(d.caja, d.dinero_reportado, ventaContado);
   return {
     lineas: lineas,
+    mermas_ids: mermas.map(function (r) { return r.id; }),
     consumos: consumos,
     venta_contado: ventaContado,
     venta_credito: ventaCredito,
@@ -534,6 +548,10 @@ function actionCierresGet_(ctx, d) {
     transferencias_pendientes: esActual ? transferenciasPendientes_(bar.id) : 0,
     regalias: esActual && bar.estado !== 'CERRADO'
       ? regaliasComoConsumos_(bar.id, jornadaId).map(function (r) { r.nombre = (prods[r.producto_id] || {}).nombre || r.producto_id; return r; }) : [],
+    mermas: mermasBar_(bar.id, jornadaId).map(function (r) {
+      return { id: r.id, producto_id: r.producto_id, nombre: (prods[r.producto_id] || {}).nombre || r.producto_id, cantidad: Number(r.cantidad), medida: r.medida,
+        equiv: Number(r.equiv), motivo: r.motivo, registrado_nombre: r.registrado_nombre, registrado_en: r.registrado_en };
+    }),
     puedeReabrir: ctx.esAdmin && esActual
   };
 }

@@ -40,9 +40,9 @@ const SCHEMA = {
   Transferencias: ['id', 'evento_id', 'jornada_id', 'bar_origen_id', 'bar_destino_id', 'iniciada', 'estado', 'nota',
     'creado_por', 'creado_nombre', 'creado_en', 'atendido_por', 'atendido_nombre', 'atendido_en', 'motivo_rechazo'],
   TransferenciaDetalle: ['transferencia_id', 'producto_id', 'cantidad'],
-  // Cortesías registradas por el bar durante el evento (motivo obligatorio). estado: ACTIVA | ANULADA
+  // Cortesías y mermas registradas por el bar durante el evento (motivo obligatorio). estado: ACTIVA | ANULADA. tipo: MERMA | vacío = regalía
   Regalias: ['id', 'evento_id', 'jornada_id', 'bar_id', 'producto_id', 'cantidad', 'medida', 'equiv', 'motivo', 'persona', 'estado',
-    'registrado_por', 'registrado_nombre', 'registrado_en', 'anulado_por', 'anulado_nombre', 'anulado_en', 'motivo_anulacion'],
+    'registrado_por', 'registrado_nombre', 'registrado_en', 'anulado_por', 'anulado_nombre', 'anulado_en', 'motivo_anulacion', 'tipo'],
   Cierres: ['id', 'evento_id', 'bar_id', 'version', 'estado', 'total_venta', 'dinero_reportado', 'diferencia',
     'observaciones', 'cerrado_por', 'cerrado_nombre', 'cerrado_en', 'anulado_por', 'anulado_nombre', 'anulado_en',
     'motivo_anulacion', 'venta_contado', 'venta_credito', 'valor_cortesias', 'valor_personal', 'valor_merma',
@@ -201,6 +201,15 @@ const Db = {
     const row = this._toRow(name, rec);
     this.sheet(name).getRange(rec._row, 1, 1, row.length).setValues([row]);
     return rec;
+  },
+
+  /** Agrega la columna si la hoja es de una versión anterior (así no hace falta volver a correr setup). Usar dentro de withLock_. */
+  asegurarColumna(name, col) {
+    const h = this.headers(name);
+    if (h.indexOf(col) !== -1) return;
+    this.sheet(name).getRange(1, h.length + 1, 1, 1).setValues([[col]]);
+    delete this._headers[name];
+    delete this._rows[name];
   },
 
   flush() {

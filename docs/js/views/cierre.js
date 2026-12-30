@@ -35,9 +35,10 @@ function valorizarConsumo(c, prod, pr) {
   return { equiv: cant, valor: r2(cant * precioUnitario(prod, pr)) };
 }
 
-function calcularLinea(p, prod, pr, c, cort) {
+/** mermaBar = lo que ya reportó el bar; c.merma = lo que agrega el administrador. */
+function calcularLinea(p, prod, pr, c, cort, mermaBar = 0) {
   pr = pr || {};
-  const merma = num(c.merma);
+  const merma = num(c.merma) < 0 ? num(c.merma) : r4(num(c.merma) + mermaBar);
   if (p.tipo === 'UNIDAD') {
     const dev = Math.max(0, Math.floor(num(c.cerradas)));
     const consumo = p.total - dev;
@@ -162,6 +163,13 @@ function cajaHtml(c) {
     </div>`;
 }
 
+/** Mermas que reportó el bar durante la jornada, con quién y por qué. */
+function mermasHtml(mermas, abierto = false) {
+  if (!mermas?.length) return '';
+  return `<div class="card regalias-cierre"><strong>💥 Mermas que reportó el bar</strong>${abierto ? ' <small class="muted">(se suman solas, no las repita)</small>' : ''}
+    <ul class="resumen-lista">${mermas.map(m => `<li><span>${fmtNum(m.cantidad)} ${medidaTxt(m)} ${esc(m.nombre)} <small class="muted">· ${esc(m.motivo)}</small></span><small class="muted">${esc(m.registrado_nombre)} · ${esc(fmtFecha(m.registrado_en))}</small></li>`).join('')}</ul></div>`;
+}
+
 /** Lo que volvió al depósito con este cierre (según los movimientos registrados). */
 function devolucionHtml(c) {
   if (!c.devolucion) return ''; // servidor anterior
@@ -182,6 +190,8 @@ export function vistaCierre(state, barId) {
   const clave = `cierre_${barId}`;
   render(`<section class="page" id="pg"><div class="tabla-vacia">Cargando…</div></section>`);
 
+  /** Merma que reportó el bar durante el evento (unidades o botellas equivalentes). */
+  const mermaDelBar = id => r4((v.data.mermas || []).filter(m => m.producto_id === id).reduce((s, m) => s + m.equiv, 0));
   const precio = id => v.data.precios?.[id] || v.prods[id] || {};
 
   async function cargar() {
@@ -237,6 +247,7 @@ export function vistaCierre(state, barId) {
 
       <h2>1. Conteo de lo devuelto</h2>
       <p class="muted" style="margin-top:-.4rem">Escriba cajas, unidades sueltas o las dos. Para botellas: las cerradas y, por cada abierta, cuánto le queda. <strong>Merma</strong> = rotura o derrame.</p>
+      ${mermasHtml(g.mermas, true)}
       <div id="lineas" class="cierre-lineas">
         ${v.entregado.length ? v.entregado.map(lineaHtml).join('') : '<div class="tabla-vacia">Este bar no recibió inventario.</div>'}
       </div>
@@ -308,7 +319,7 @@ export function vistaCierre(state, barId) {
           <div class="cl-nums">
             <div class="field cl-dev"><span>${esB ? 'Cerradas devueltas' : 'Devueltas'}${upc > 1 ? ` (caja de ${upc})` : ''}</span>
               ${campoCant({ upc, valor: c.cerradas ?? '', nombre: p.nombre, attrs: 'data-k="cerradas"' })}</div>
-            <label class="field"><span>Merma${esB ? ' (botellas)' : ''}</span>
+            <label class="field"><span>${mermaDelBar(p.id) ? 'Otra merma' : 'Merma'}${esB ? ' (botellas)' : ''}</span>
               <input type="number" min="0" step="${esB ? '0.01' : '1'}" inputmode="${esB ? 'decimal' : 'numeric'}" data-k="merma" value="${esc(c.merma ?? '')}" placeholder="0"></label>
             ${esB && !vacio(pr.precio_botella) ? `<label class="field"><span>Botellas completas vendidas <small>${fmtMoney(pr.precio_botella)}</small></span>
               <input type="number" min="0" step="1" inputmode="numeric" data-k="botellas_completas" value="${esc(c.botellas_completas ?? '')}" placeholder="0"></label>` : ''}
@@ -319,6 +330,7 @@ export function vistaCierre(state, barId) {
               <button type="button" class="btn btn-sm" data-add-abierta>+ Botella abierta</button>
             </div>` : ''}
         </div>
+        ${mermaDelBar(p.id) ? `<small class="muted">💥 El bar ya reportó merma: <strong>${fmtNum(mermaDelBar(p.id))}</strong>. Se suma sola, no la repita.</small>` : ''}
         <small class="neg" data-err></small>
       </div>`;
   }
@@ -416,7 +428,7 @@ export function vistaCierre(state, barId) {
     v.entregado.forEach(p => {
       const el = $(`.cierre-linea[data-id="${CSS.escape(p.id)}"]`);
       const c = v.conteo[p.id] || {};
-      const r = calcularLinea(p, v.prods[p.id], precio(p.id), c, cortPor[p.id] || 0);
+      const r = calcularLinea(p, v.prods[p.id], precio(p.id), c, cortPor[p.id] || 0, mermaDelBar(p.id));
       const sinValor = (c.fracciones || []).some(f => Number.isNaN(f));
       const error = sinValor ? 'Indique cuánto le queda a cada botella abierta' : r.error;
       if (error) errores++;
@@ -425,7 +437,7 @@ export function vistaCierre(state, barId) {
       el.classList.toggle('con-error', !!error);
       const vend = p.tipo === 'BOTELLA' ? `${r.bc ? `${r.bc} bot. + ` : ''}${fmtNum(r.tragos)} tragos`
         : r.upv > 1 ? `${fmtNum(r.paquetes)} × ${r.upv}${r.sueltas ? ` (+${fmtNum(r.sueltas)} sueltas)` : ''}` : fmtNum(r.vendido);
-      const extra = [num(c.merma) ? `merma ${fmtNum(c.merma)}` : '', cortPor[p.id] ? `cort. ${fmtNum(cortPor[p.id])}` : ''].filter(Boolean).join(' · ');
+      const extra = [num(c.merma) || mermaDelBar(p.id) ? `merma ${fmtNum(r4(num(c.merma) + mermaDelBar(p.id)))}` : '', cortPor[p.id] ? `cort. ${fmtNum(cortPor[p.id])}` : ''].filter(Boolean).join(' · ');
       $('[data-res]', el).innerHTML = error ? '' : `Vendido: <strong>${vend}</strong>${extra ? `<br><small>${extra}</small>` : ''}<br><strong>${fmtMoney(r.monto)}</strong>`;
     });
     $$('[data-servicio]').forEach(i => { contado += num(i.value) * num(precio(i.dataset.servicio).precio_unidad); });
@@ -526,6 +538,7 @@ export function vistaCierre(state, barId) {
       btn.disabled = false; btn.classList.remove('busy');
     }
     // El servidor rechaza el cierre si las regalías cambiaron después de esta revisión
+    datos.mermas_vistas = pv.mermas_ids;
     datos.regalias_vistas = pv.consumos.map(c => c.regalia_id).filter(Boolean);
     modal({
       titulo: `Confirmar cierre de ${v.data.bar.nombre}`,
@@ -569,6 +582,7 @@ export function vistaCierre(state, barId) {
       ${totalesHtml(c)}
       <div class="tabla-wrap">${c.lineas.length ? tablaCierre(c.lineas) : '<div class="tabla-vacia">El bar no tenía inventario.</div>'}</div>
       ${devolucionHtml(c)}
+      ${mermasHtml(g.mermas)}
       ${tablaConsumos(c.consumos)}
       ${cajaHtml(c)}
       ${c.observaciones ? `<p class="card">Observaciones: ${esc(c.observaciones)}</p>` : ''}

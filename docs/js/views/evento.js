@@ -46,6 +46,7 @@ export function vistaEvento(state, ev) {
       <div id="trf-pend"></div>
       <details class="card" id="trf-box" hidden><summary><strong>🔁 Transferencias entre bares <span id="trf-n"></span></strong></summary><div id="trf-hechas"></div></details>
       <details class="card" id="reg-box" hidden><summary><strong>🎁 Regalías dadas <span id="reg-n"></span></strong></summary><div id="reg-lista" class="list"></div></details>
+      <details class="card" id="mer-box" hidden><summary><strong>💥 Mermas reportadas <span id="mer-n"></span></strong></summary><div id="mer-lista" class="list"></div></details>
 
       <h2>Bares ${ev.estado === 'FINALIZADO' ? '' : '<button class="btn btn-sm btn-primary" id="cajas" disabled>+ Agregar cajas</button>'}</h2>
       <div class="grid-bares grid-bares-lg" id="bares"><div class="tabla-vacia">Cargando…</div></div>
@@ -260,6 +261,11 @@ export function vistaEvento(state, ev) {
       if (!$('#reg-box')) return;
       $('#reg-box').hidden = false;
       $('#reg-n').textContent = `(${r.activas})`;
+      if (r.mermas) {
+        $('#mer-box').hidden = false;
+        $('#mer-n').textContent = `(${r.mermas_activas})`;
+        $('#mer-lista').innerHTML = listaRegalias(r.mermas, { conBar: true }) || '<p class="muted">Todavía no hay.</p>';
+      }
       $('#reg-lista').innerHTML = listaRegalias(r.regalias, { conBar: true }) || '<p class="muted">Todavía no hay.</p>';
     } catch { /* igual que arriba */ }
   }

@@ -113,6 +113,9 @@ export function vistaBar(state, ev, bar) {
         <a class="accion" href="#/bar/${esc(bar.id)}/regalias">
           <span>🎁</span><strong>Dar regalía</strong><small>Registrar una cortesía con su motivo</small>
         </a>
+        <a class="accion" href="#/bar/${esc(bar.id)}/mermas">
+          <span>💥</span><strong>Reportar merma</strong><small>Algo se rompió, se derramó o se dañó</small>
+        </a>
         <button class="accion" id="entregado">
           <span>📦</span><strong>Lo entregado</strong><small>Inventario recibido en este bar</small>
         </button>

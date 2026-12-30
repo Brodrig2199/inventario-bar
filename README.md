@@ -87,6 +87,10 @@ En la pantalla del bar, *Transferir entre bares*: **Pedir** (al bar se le acabó
 
 En la pantalla del bar, *Dar regalía*: producto, cantidad y **motivo obligatorio**. El admin del evento las ve en vivo y entran solas al cierre como cortesía. Si hubo un error se anulan (también con motivo) y quedan en el historial. Las cortesías que agrega el admin en el cierre también exigen motivo.
 
+## 💥 Mermas
+
+En la pantalla del bar, *Reportar merma*: producto, cantidad y **qué pasó** (obligatorio). El admin del evento las ve en vivo. En el cierre se suman solas como merma; el campo *Otra merma* es solo para lo que el bar no reportó. Se corrigen anulándolas, con motivo, mientras el bar esté abierto. Se guardan en la hoja `Regalias` con `tipo = MERMA`; la columna se crea sola, no hace falta correr `setup`.
+
 ## 🎭 Modo demo ("Ver como")
 
 Sirve para probar y mostrar todo el flujo **sin tener todavía los correos del personal**. Con su propia cuenta (administrador general) elige en la barra amarilla:
@@ -275,6 +279,7 @@ Respuesta: `{ "ok": true, "data": … }` o `{ "ok": false, "error": "mensaje", "
 | `transferencias.listar` | 10 | `{bar_id}` o `{evento_id}` (jornada actual) |
 | `transferencias.confirmar` / `.rechazar` / `.cancelar` | 10 | `{id, motivo?}`. Confirma o rechaza el otro bar (o el admin); cancela quien la inició |
 | `regalias.crear` | 10 | `{bar_id, producto_id, cantidad, medida, motivo, persona?}` |
+| `mermas.crear` | 13 | `{bar_id, producto_id, cantidad, medida, motivo}`. Se listan y anulan con `regalias.listar` / `regalias.anular` |
 | `regalias.listar` / `regalias.anular` | 10 | `{bar_id}` o `{evento_id}` · `{id, motivo}` |
 | `inicial.get` | 10 | Admin general o del evento: `{evento_id, jornada_id?}` → productos para contar y balance de la jornada (la actual si no se indica) |
 | `inicial.confirmar` | 10 | Admin general o del evento: `{evento_id, jornada_id?, nota?, items:[{producto_id, sistema, cantidad}]}` |

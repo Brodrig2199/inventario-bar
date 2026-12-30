@@ -70,6 +70,7 @@ function routes_() {
   'transferencias.rechazar': actionTransferenciasRechazar_,
   'transferencias.cancelar': actionTransferenciasCancelar_,
   'regalias.crear': actionRegaliasCrear_,
+  'mermas.crear': actionMermasCrear_,
   'regalias.listar': actionRegaliasListar_,
   'regalias.anular': actionRegaliasAnular_,
   'inicial.get': actionInicialGet_,

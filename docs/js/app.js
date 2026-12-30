@@ -78,6 +78,10 @@ const RUTAS = [
   {
     re: /^#\/bar\/([\w-]+)\/regalias$/, ok: ([id]) => !!barDeCajera(id),
     fn: ([id]) => { const x = barDeCajera(id); return vistaRegalias(state, x.ev, x.bar); }
+  },
+  {
+    re: /^#\/bar\/([\w-]+)\/mermas$/, ok: ([id]) => !!barDeCajera(id),
+    fn: ([id]) => { const x = barDeCajera(id); return vistaRegalias(state, x.ev, x.bar, 'merma'); }
   }
 ];
 
@@ -220,7 +224,7 @@ onCambio(cambios => {
   if (cambios.includes('permisos')) return recargarPermisos(cambios);
   state.vista?.refresh?.(cambios);
   // Que el bar se entere de "va en camino" aunque esté en otra de sus pantallas
-  const m = location.hash.match(/^#\/bar\/([\w-]+)\/(pedir|transferencias|regalias)$/);
+  const m = location.hash.match(/^#\/bar\/([\w-]+)\/(pedir|transferencias|regalias|mermas)$/);
   if (m) avisarSolicitudesBar(m[1]);
 });
 
