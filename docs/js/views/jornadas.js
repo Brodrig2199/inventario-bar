@@ -23,7 +23,7 @@ function nombreSugerido(fecha, turno) {
  * Tarjeta de jornadas dentro de un contenedor. opciones: { eventoId, puedeEditar, finalizado, alCambiar }
  * Devuelve { recargar }.
  */
-export function tarjetaJornadas(cont, { eventoId, puedeEditar, finalizado, alCambiar }) {
+export function tarjetaJornadas(cont, { eventoId, puedeEditar, gestiona = true, finalizado, alCambiar }) {
   let jornadas = [];
 
   async function recargar() {
@@ -34,7 +34,7 @@ export function tarjetaJornadas(cont, { eventoId, puedeEditar, finalizado, alCam
   }
 
   /** Todavía se puede (y falta) poner el inventario inicial de la jornada actual. */
-  const porContar = j => !finalizado && j && !j.inicio_en && !j.con_entregas;
+  const porContar = j => gestiona && !finalizado && j && !j.inicio_en && !j.con_entregas;
 
   function pintar() {
     const actual = jornadas.find(j => j.actual);
@@ -45,13 +45,13 @@ export function tarjetaJornadas(cont, { eventoId, puedeEditar, finalizado, alCam
           <strong class="jornada-nombre">${esc(actual?.nombre || '—')}</strong>
           ${actual ? `<small class="muted">${fmtFecha(actual.fecha)}${actual.turno_nombre ? ' · ' + esc(actual.turno_nombre) : ''} · ${jornadas.length} jornada(s) en total</small>` : ''}
         </div>
-        ${finalizado ? '' : `<button class="btn ${porContar(actual) ? '' : 'btn-primary'}" data-avanzar>Cerrar jornada y abrir la siguiente</button>`}
+        ${finalizado || !gestiona ? '' : `<button class="btn ${porContar(actual) ? '' : 'btn-primary'}" data-avanzar>Cerrar jornada y abrir la siguiente</button>`}
       </div>
       ${actual ? `
         <div class="jornada-head" style="margin-top:.8rem">
           <div><strong>📋 Inventario inicial</strong>
             <small class="muted">${actual.inicio_en ? `Confirmado por ${esc(actual.inicio_nombre)} · ${esc(fmtFecha(actual.inicio_en))}`
-              : porContar(actual) ? 'Ponga con cuánto arranca esta jornada, antes de entregar a los bares.' : 'No se contó al arrancar esta jornada.'}</small></div>
+              : porContar(actual) ? 'Ponga con cuánto arranca esta jornada, antes de entregar a los bares.' : gestiona ? 'No se contó al arrancar esta jornada.' : 'Sin conteo confirmado.'}</small></div>
           <a class="btn ${porContar(actual) ? 'btn-primary' : ''}" href="#/inicial/${esc(eventoId)}">${porContar(actual) ? 'Poner inventario inicial' : 'Ver inventario'}</a>
         </div>` : ''}
       ${jornadas.length > 1 ? `

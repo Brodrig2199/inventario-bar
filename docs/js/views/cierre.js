@@ -213,6 +213,7 @@ export function vistaCierre(state, barId, admin = true) {
         if (g.vigente) pintarResultado();
         else $('#pg').innerHTML = `${volver()}${selectorJornada()}<div class="card narrow"><p>${esc(g.bar.nombre)} no tiene cierre en la jornada <strong>${esc(g.jornada.nombre)}</strong>.</p></div>`;
       } else if (g.bar.estado === 'CERRADO') pintarResultado();
+      else if (g.puedeCerrar === false) $('#pg').innerHTML = `${volver()}${selectorJornada()}<div class="card narrow"><p>${esc(g.bar.nombre)} todavía no ha cerrado. Cuando cierre, aquí verá el resultado.</p></div>`;
       else {
         const b = borrador.get(clave);
         if (b) {

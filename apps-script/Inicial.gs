@@ -87,7 +87,7 @@ function actionInicialGet_(ctx, d) {
       return { id: p.id, nombre: p.nombre, categoria: p.categoria, tipo: p.tipo, unidad: p.unidad, presentacion: p.presentacion, unidades_por_caja: p.unidades_por_caja,
         cantidad: p.cantidad, abiertas: p.abiertas.map(function (b) { return b.fraccion; }) };
     }),
-    balance: conteo || bloqueo ? balanceJornada_(ev, j) : []
+    balance: conteo || bloqueo || !gestionaEvento_(ctx, ev.id) ? balanceJornada_(ev, j) : []
   };
 }
 
@@ -97,7 +97,7 @@ function actionInicialGet_(ctx, d) {
  * Un producto que no venga en items queda como está. Las botellas abiertas se corrigen en Depósito.
  */
 function actionInicialConfirmar_(ctx, d) {
-  requireAdminEvento_(ctx, d.evento_id);
+  requireGestion_(ctx, d.evento_id);
   return withLock_(function () {
     const ev = Db.byId('Eventos', d.evento_id);
     if (!ev) throw new AppError('Evento no encontrado.', 'NOT_FOUND');

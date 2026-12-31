@@ -78,7 +78,7 @@ export function contextosDe(me) {
   }
   for (const ev of me.eventos) {
     if (ev.esAdminEvento) {
-      out.push({ icono: '📋', titulo: ev.nombre, sub: `Admin de evento · ${fmtFecha(ev.fecha)}`, href: `#/evento/${ev.id}` });
+      out.push({ icono: '📋', titulo: ev.nombre, sub: `Admin de evento${ev.gestiona ? '' : ' (solo consulta)'} · ${fmtFecha(ev.fecha)}`, href: `#/evento/${ev.id}` });
     }
     for (const b of ev.bares.filter(b => b.esCajera)) {
       out.push({ icono: '🍹', titulo: `${b.nombre} – ${ev.nombre}`, sub: `Cajera · ${fmtFecha(ev.fecha)}`, href: `#/bar/${b.id}` });

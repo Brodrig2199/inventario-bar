@@ -125,7 +125,7 @@ function moverInventarioBar_(ctx, opts) {
 function actionInventarioAsignar_(ctx, d) {
   const b = Db.byId('Bares', d.bar_id);
   if (!b) { requireAdmin_(ctx); throw new AppError('Bar no encontrado.', 'NOT_FOUND'); }
-  requireAdminEvento_(ctx, b.evento_id);
+  requireGestion_(ctx, b.evento_id);
   return withLock_(function () {
     const o = barOperable_(d.bar_id);
     const retirar = d.modo === 'retirar';

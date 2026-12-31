@@ -6,6 +6,7 @@ import { reiniciarInventario } from './deposito.js';
 
 export function vistaInicial(state, eventoId, jornadaId = '') {
   document.getElementById('ctx-label').textContent = 'Inventario inicial';
+  const gestiona = state.me.esAdmin || !!state.me.eventos.find(e => e.id === eventoId)?.gestiona;
   let clave = '';
   let d = null;
   let contando = false;
@@ -19,7 +20,7 @@ export function vistaInicial(state, eventoId, jornadaId = '') {
       d = await call('inicial.get', { evento_id: eventoId, jornada_id: jornadaId });
       if (!pg.isConnected) return;
       clave = `inicial_${d.jornada.id}`;
-      contando = !d.bloqueo && (!d.confirmado || contando);
+      contando = gestiona && !d.bloqueo && (!d.confirmado || contando);
       contando ? pintarConteo() : pintarBalance();
     } catch (e) { pg.innerHTML = `${volver}<div class="card narrow"><p class="alert alert-err">${esc(e.message)}</p></div>`; }
   }
@@ -141,8 +142,8 @@ export function vistaInicial(state, eventoId, jornadaId = '') {
     pg.innerHTML = `${volver}
       <div class="page-head"><div><h1>Inventario inicial</h1>
         <p class="muted">${esc(d.evento.nombre)} · <strong>${esc(d.jornada.nombre)}</strong> · ${d.confirmado ? `Confirmado por <strong>${esc(d.confirmado.nombre)}</strong> · ${esc(fmtFecha(d.confirmado.en))}` : 'No se confirmó un conteo: se toma lo que había en el depósito al abrir la jornada.'}</p></div>
-        <span>${d.confirmado && !d.jornada.cerrada ? `<a class="btn btn-primary" href="#/${state.me.esAdmin ? 'eventos' : 'evento'}/${esc(eventoId)}">Repartir a los bares</a> ` : ''}${state.me.esAdmin && !d.jornada.cerrada ? '<button class="btn" id="reiniciar">Poner todo en 0</button> ' : ''}${d.bloqueo ? '' : '<button class="btn" id="corregir">Corregir</button>'}</span></div>
-      ${d.bloqueo ? `<p class="hint">${esc(d.bloqueo)}</p>` : ''}
+        <span>${gestiona && d.confirmado && !d.jornada.cerrada ? `<a class="btn btn-primary" href="#/${state.me.esAdmin ? 'eventos' : 'evento'}/${esc(eventoId)}">Repartir a los bares</a> ` : ''}${state.me.esAdmin && !d.jornada.cerrada ? '<button class="btn" id="reiniciar">Poner todo en 0</button> ' : ''}${d.bloqueo || !gestiona ? '' : '<button class="btn" id="corregir">Corregir</button>'}</span></div>
+      ${d.bloqueo && gestiona ? `<p class="hint">${esc(d.bloqueo)}</p>` : ''}
       <div class="tabla-wrap">${d.balance.length ? `<table class="tabla">
         <thead><tr><th>Producto</th><th class="num">Arrancó con</th><th class="num">Entró</th><th class="num">Consumido</th><th class="num">En bares</th>${otros ? '<th class="num">Otros</th>' : ''}<th class="num">${fin ? 'Quedó' : 'En depósito'}</th></tr></thead>
         <tbody>${d.balance.map(p => `<tr>

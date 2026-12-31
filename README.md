@@ -98,14 +98,14 @@ Sirve para probar y mostrar todo el flujo **sin tener todavía los correos del p
 | Ver como | Qué ve |
 |---|---|
 | Su cuenta (administrador general) | Todo: productos, depósito, eventos, precios, informes |
-| **Admin de evento (demo)** | Panel del evento: solicitudes en vivo, despachar, cerrar bares, jornadas |
+| **Admin de evento (demo)** | Panel del evento, solo consulta: solicitudes, bares, mermas, regalías, cierres y ventas en vivo |
 | **Cajera 1 / 2 / 3 (demo)** | Pantalla de celular del Bar 1 / 2 / 3: pedir, transferir, regalías, mis solicitudes, lo entregado |
 
 Ejemplo de prueba completa:
 1. Como *Cajera 1* → *Pedir suministros*.
-2. Como *Admin de evento* → ajuste la cantidad si no tiene todo → *Aprobar y enviar*.
+2. Como administrador general, en el panel del evento → ajuste la cantidad si no tiene todo → *Aprobar y enviar*.
 3. De nuevo como *Cajera 1* → la ve *En camino* → *Ya lo recibí*.
-4. Como *Admin de evento* → *Cerrar bar* (conteo, cortesías y caja).
+4. Como la cajera → *Cerrar mi bar*, o como administrador general → *Cerrar bar* (conteo, cortesías y caja).
 5. Con su cuenta → *Informes*.
 
 Seguridad:
@@ -333,7 +333,9 @@ Todo esto lo hace el **admin general** desde *Administración → Eventos y bare
 
 > **Actualización:** después de pegar `Cierres.gs` y los `Db.gs`, `Eventos.gs` y `Main.gs` nuevos, ejecute otra vez **`setup()`**. Agrega la columna `cierre_consumo_id` a `BotellasAbiertas`.
 
-**Cierre (el propio bar, el admin del evento o el admin general):** pantalla del bar → *Cerrar mi bar*, o panel del evento → *Cerrar bar*. Cada bar cierra solo el suyo y ve solo la jornada actual, sin costos. Reabrir sigue siendo del admin general.
+**Administrador del evento: solo consulta.** Ve su evento en vivo (pedidos, bares, transferencias, regalías, mermas, cierres, ventas, depósito sin costos), pero no cambia nada ni ve los códigos de los bares. El servidor rechaza cualquier cambio suyo; todo lo que este documento dice que hace el "admin del evento" lo hace el administrador general. Se controla con `ADMIN_EVENTO_SOLO_CONSULTA` en `apps-script/Config.gs` (`false` le devuelve el manejo; hay que publicar una versión nueva). Si la misma persona es además cajera de un bar, en ese bar sigue trabajando normal.
+
+**Cierre (el propio bar o el admin general):** pantalla del bar → *Cerrar mi bar*, o panel del evento → *Cerrar bar*. Cada bar cierra solo el suyo y ve solo la jornada actual, sin costos. Reabrir sigue siendo del admin general.
 - Por producto se cuenta lo **devuelto**:
   - Por unidad: cantidad devuelta.
   - Por botella: cerradas devueltas y *+ Botella abierta* por cada abierta, con ¼ ½ ¾, *Vacía* o un decimal.

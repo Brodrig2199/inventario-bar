@@ -69,7 +69,7 @@ function actionProductosList_(ctx, d) {
 function actionProductosSave_(ctx, d) {
   if (!ctx.esAdmin) {
     if (d.id || !d.evento_id) requireAdmin_(ctx);
-    requireAdminEvento_(ctx, d.evento_id);
+    requireGestion_(ctx, d.evento_id);
     const evento = Db.byId('Eventos', d.evento_id);
     if (!evento || evento.estado === 'FINALIZADO') throw new AppError('El evento está finalizado.', 'VALIDATION');
     d = Object.assign({}, d, { costo_caja: '', impuesto_pct: '', activo: true });

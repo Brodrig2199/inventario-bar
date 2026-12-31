@@ -12,6 +12,10 @@ const CONFIG = {
   // Dirección pública del sitio (identifica al remitente de las notificaciones ante Google/Apple/Mozilla).
   SITIO_URL: 'https://inventario-bar.onrender.com',
 
+  // true = el administrador de un evento solo consulta: no despacha, no asigna, no cierra ni cambia nada (eso lo hace el general).
+  // false = vuelve a manejar sus eventos. Después de cambiarlo hay que publicar una versión nueva.
+  ADMIN_EVENTO_SOLO_CONSULTA: true,
+
   // Zona horaria para registrar fechas legibles en las hojas.
   ZONA_HORARIA: 'America/Panama',
 

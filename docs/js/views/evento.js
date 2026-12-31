@@ -14,6 +14,7 @@ const ESTADO_TXT = { EN_CAMINO: 'En camino', RECIBIDA: 'Recibida', DESPACHADA: '
 
 export function vistaEvento(state, ev) {
   document.getElementById('ctx-label').textContent = ev.nombre;
+  const gestiona = state.me.esAdmin || !!ev.gestiona; // false = solo consulta (el servidor lo hace cumplir)
   const v = { primera: true, pendientes: new Map(), camino: null, deposito: {}, serverTime: '' };
 
   render(`
@@ -30,6 +31,7 @@ export function vistaEvento(state, ev) {
         </label>
       </div>
 
+      ${gestiona ? '' : '<p class="alert">👁 <strong>Solo consulta.</strong> Aquí ve todo en vivo. Los cambios los hace el administrador general.</p>'}
       <div id="avisos"></div>
       <div class="card jornada-card" id="jornadas"></div>
 
@@ -48,7 +50,7 @@ export function vistaEvento(state, ev) {
       <details class="card" id="reg-box" hidden><summary><strong>🎁 Regalías dadas <span id="reg-n"></span></strong></summary><div id="reg-lista" class="list"></div></details>
       <details class="card" id="mer-box" hidden><summary><strong>💥 Mermas reportadas <span id="mer-n"></span></strong></summary><div id="mer-lista" class="list"></div></details>
 
-      <h2>Bares ${ev.estado === 'FINALIZADO' ? '' : '<button class="btn btn-sm btn-primary" id="cajas" disabled>+ Agregar cajas</button>'}</h2>
+      <h2>Bares ${ev.estado === 'FINALIZADO' || !gestiona ? '' : '<button class="btn btn-sm btn-primary" id="cajas" disabled>+ Agregar cajas</button>'}</h2>
       <div class="grid-bares grid-bares-lg" id="bares"><div class="tabla-vacia">Cargando…</div></div>
 
       <a class="list-item" href="#/deposito" style="margin-top:1rem">
@@ -62,7 +64,7 @@ export function vistaEvento(state, ev) {
     </section>`);
   $('#sonido').addEventListener('change', e => setSonido(e.target.checked));
   tarjetaAvisos($('#avisos'));
-  const jor = tarjetaJornadas($('#jornadas'), { eventoId: ev.id, puedeEditar: state.me.esAdmin, finalizado: ev.estado === 'FINALIZADO', alCambiar: () => { cargarBares(); cargarSolicitudes(); } });
+  const jor = tarjetaJornadas($('#jornadas'), { eventoId: ev.id, puedeEditar: state.me.esAdmin, gestiona, finalizado: ev.estado === 'FINALIZADO', alCambiar: () => { cargarBares(); cargarSolicitudes(); } });
 
   /* ---------- Solicitudes ---------- */
   function tarjetaPendiente(s) {
@@ -74,25 +76,25 @@ export function vistaEvento(state, ev) {
         </div>
         ${s.nota ? `<p class="sol-nota">“${esc(s.nota)}”</p>` : ''}
         <table class="despacho">
-          <thead><tr><th>Producto</th><th class="num">Pidió</th><th class="num">Depósito</th><th class="num">Enviar</th></tr></thead>
+          <thead><tr><th>Producto</th><th class="num">Pidió</th><th class="num">Depósito</th>${gestiona ? '<th class="num">Enviar</th>' : ''}</tr></thead>
           <tbody>${s.items.map(i => {
             const dep = v.deposito[i.producto_id] || { cantidad: 0, abiertas: [] };
             return `<tr>
               <td>${esc(i.nombre)}
-                ${i.tipo === 'BOTELLA' && dep.abiertas.length ? `<div class="abiertas-sel"><small>+ abiertas del depósito:</small>${dep.abiertas.map(b => `<button type="button" class="chip chip-sm" data-ab="${esc(b.id)}">${fmtFrac(b.fraccion)}</button>`).join(' ')}</div>` : ''}</td>
+                ${gestiona && i.tipo === 'BOTELLA' && dep.abiertas.length ? `<div class="abiertas-sel"><small>+ abiertas del depósito:</small>${dep.abiertas.map(b => `<button type="button" class="chip chip-sm" data-ab="${esc(b.id)}">${fmtFrac(b.fraccion)}</button>`).join(' ')}</div>` : ''}</td>
               <td class="num">${cantHtml(i.cant_pedida, i.unidades_por_caja)}</td>
               <td class="num ${dep.cantidad < i.cant_pedida ? 'neg' : ''}" data-dep="${esc(i.producto_id)}" data-upc="${esc(i.unidades_por_caja || 1)}">${cantHtml(dep.cantidad, i.unidades_por_caja)}</td>
-              <td class="num">${campoCant({ upc: i.unidades_por_caja, valor: Math.min(i.cant_pedida, Math.max(0, dep.cantidad)), nombre: i.nombre, clase: 'cant',
-                attrs: `data-prod="${esc(i.producto_id)}" data-pidio="${i.cant_pedida}" data-nombre="${esc(i.nombre)}"` })}</td>
+              ${gestiona ? `<td class="num">${campoCant({ upc: i.unidades_por_caja, valor: Math.min(i.cant_pedida, Math.max(0, dep.cantidad)), nombre: i.nombre, clase: 'cant',
+                attrs: `data-prod="${esc(i.producto_id)}" data-pidio="${i.cant_pedida}" data-nombre="${esc(i.nombre)}"` })}</td>` : ''}
             </tr>`;
           }).join('')}</tbody>
         </table>
         <p class="hint" data-resumen hidden></p>
-        <div class="sol-acciones">
+        ${gestiona ? `<div class="sol-acciones">
           <input class="nota-desp" maxlength="300" placeholder="Nota para la cajera (opcional)" aria-label="Nota del despacho">
           <button class="btn" data-rechazar="${esc(s.id)}">Rechazar</button>
           <button class="btn btn-primary" data-despachar="${esc(s.id)}">Aprobar y enviar</button>
-        </div>
+        </div>` : ''}
       </div>`;
   }
 
@@ -113,13 +115,13 @@ export function vistaEvento(state, ev) {
     const el = $('#camino');
     if (!el) return;
     el.innerHTML = lista.length ? `<h2>🚚 En camino <span class="contador on">${lista.length}</span></h2>
-      <p class="muted" style="margin-top:-.4rem">El bar confirma cuando le llega. Usted también puede marcarlo si hace falta.</p>
+      <p class="muted" style="margin-top:-.4rem">El bar confirma cuando le llega.${gestiona ? ' Usted también puede marcarlo si hace falta.' : ''}</p>
       <div class="list">${lista.map(s => `
         <div class="list-item" style="align-items:flex-start">
           <div><strong>${esc(s.bar_nombre)}</strong>${s.parcial ? ' <span class="badge badge-info">Ajustada</span>' : ''}
             <small>${detalleEnvio(s)}</small>
             <small>Aprobó ${esc(s.atendido_nombre)} · ${esc(hace(s.atendido_en, v.serverTime))}</small></div>
-          <button class="btn btn-sm" data-recibir="${esc(s.id)}">Marcar recibido</button>
+          ${gestiona ? `<button class="btn btn-sm" data-recibir="${esc(s.id)}">Marcar recibido</button>` : ''}
         </div>`).join('')}</div>` : '';
   }
   const detalleEnvio = s => s.items.map(i => `${esc(i.nombre)} ${ENVIADA.includes(s.estado) && i.cant_despachada !== i.cant_pedida ? `${fmtNum(i.cant_despachada)} de ${fmtNum(i.cant_pedida)}${fmtCajas(i.cant_despachada, i.unidades_por_caja) ? ` (${fmtCajas(i.cant_despachada, i.unidades_por_caja)})` : ''}` : fmtCant(i.cant_pedida, i.unidades_por_caja)}`).join(' · ');
@@ -248,7 +250,7 @@ export function vistaEvento(state, ev) {
       if (!$('#trf-box')) return;
       avisarTransferencias(r.pendientes);
       $('#trf-pend').innerHTML = r.pendientes.length ? `<h2>Transferencias por confirmar <span class="contador on">${r.pendientes.length}</span></h2>
-        <p class="muted" style="margin-top:-.4rem">Las confirma el otro bar. Usted también puede hacerlo si hace falta.</p>
+        <p class="muted" style="margin-top:-.4rem">Las confirma el otro bar.${gestiona ? ' Usted también puede hacerlo si hace falta.' : ''}</p>
         <div class="sol-cola">${r.pendientes.map(t => tarjetaTransferencia(t, r.serverTime)).join('')}</div>` : '';
       $('#trf-box').hidden = false;
       $('#trf-n').textContent = `(${r.atendidas.filter(t => t.estado === 'RECIBIDA').length})`;
@@ -281,19 +283,19 @@ export function vistaEvento(state, ev) {
       if ($('#cajas')) $('#cajas').disabled = false;
       $('#bares').innerHTML = d.bares.map(b => `
         <div class="bar-card">
-          <div class="bar-card-head"><strong>${esc(b.nombre)}</strong><span>${badge(b.estado)}${b.usado === false && d.evento.estado !== 'FINALIZADO' ? ` <button class="icon-btn" data-borrar="${esc(b.id)}" title="Eliminar" aria-label="Eliminar ${esc(b.nombre)}">🗑</button>` : ''}</span></div>
+          <div class="bar-card-head"><strong>${esc(b.nombre)}</strong><span>${badge(b.estado)}${gestiona && b.usado === false && d.evento.estado !== 'FINALIZADO' ? ` <button class="icon-btn" data-borrar="${esc(b.id)}" title="Eliminar" aria-label="Eliminar ${esc(b.nombre)}">🗑</button>` : ''}</span></div>
           ${b.codigo && d.evento.estado !== 'FINALIZADO' ? `<small class="muted">Código para entrar</small>
           <div class="codigo-bar"><strong class="codigo">${esc(b.codigo)}</strong><button class="btn btn-sm" data-copiar="${esc(b.id)}">Copiar</button></div>` : ''}
           <small class="muted">Cajeras</small>
           <div class="personas">${b.cajeras.map(c => `<span class="persona"><span><strong>${esc(c.nombre || c.email)}</strong>${c.nombre ? `<small>${esc(c.email)}</small>` : ''}</span></span>`).join('') || `<span class="muted">${b.tiene_codigo ? 'Entran con el código del bar.' : 'Sin cajeras.'}</span>`}</div>
           ${b.cierre ? `<div class="bar-cierre">Venta <strong>${fmtMoney(b.cierre.total_venta)}</strong>${b.cierre.diferencia !== null ? ` · <span class="${b.cierre.diferencia < 0 ? 'neg' : b.cierre.diferencia > 0 ? 'pos' : ''}">dif. ${fmtMoney(b.cierre.diferencia)}</span>` : ''}<small>Cerró ${esc(b.cierre.cerrado_nombre)} · ${esc(fmtFecha(b.cierre.cerrado_en))}</small></div>` : ''}
           <div class="bar-acciones">
-            ${b.estado === 'ABIERTO' && d.evento.estado !== 'FINALIZADO' ? `<a class="btn btn-sm btn-primary" href="#/asignar/${esc(b.id)}">Asignar inventario</a>` : ''}
-            ${b.estado === 'ABIERTO' && d.evento.estado !== 'FINALIZADO' && d.bares.filter(x => x.estado === 'ABIERTO').length > 1 ? `<button class="btn btn-sm" data-enviar="${esc(b.id)}">Enviar a otro bar</button>` : ''}
+            ${gestiona && b.estado === 'ABIERTO' && d.evento.estado !== 'FINALIZADO' ? `<a class="btn btn-sm btn-primary" href="#/asignar/${esc(b.id)}">Asignar inventario</a>` : ''}
+            ${gestiona && b.estado === 'ABIERTO' && d.evento.estado !== 'FINALIZADO' && d.bares.filter(x => x.estado === 'ABIERTO').length > 1 ? `<button class="btn btn-sm" data-enviar="${esc(b.id)}">Enviar a otro bar</button>` : ''}
             <button class="btn btn-sm" data-entregado="${esc(b.id)}" data-nombre="${esc(b.nombre)}">Lo entregado</button>
             ${b.estado === 'CERRADO'
               ? `<a class="btn btn-sm" href="#/cierre/${esc(b.id)}">Ver cierre</a>`
-              : `<a class="btn btn-sm" href="#/cierre/${esc(b.id)}">Cerrar bar</a>`}
+              : gestiona ? `<a class="btn btn-sm" href="#/cierre/${esc(b.id)}">Cerrar bar</a>` : ''}
           </div>
         </div>`).join('') || '<p class="muted">Este evento no tiene bares.</p>';
     } catch (e) {

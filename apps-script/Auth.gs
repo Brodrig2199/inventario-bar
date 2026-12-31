@@ -114,7 +114,7 @@ function buildContext_(ident) {
         });
       return {
         id: ev.id, nombre: ev.nombre, tipo_actividad: ev.tipo_actividad, fecha: ev.fecha, lugar: ev.lugar,
-        estado: ev.estado, esAdminEvento: adminEventos.indexOf(ev.id) !== -1, bares: susBares,
+        estado: ev.estado, esAdminEvento: adminEventos.indexOf(ev.id) !== -1, gestiona: esAdmin || (esAdminEv && !CONFIG.ADMIN_EVENTO_SOLO_CONSULTA), bares: susBares,
         jornada: jornadas[ev.jornada_actual_id] ? { id: ev.jornada_actual_id, nombre: jornadas[ev.jornada_actual_id].nombre } : null
       };
     })
@@ -153,7 +153,26 @@ function requireAdminEvento_(ctx, eventoId) {
   }
 }
 
-/** Devuelve el bar si el usuario es cajera de ese bar o admin de su evento. */
+/** Puede CAMBIAR cosas del evento. Ser administrador del evento da derecho a ver; a cambiar, solo según CONFIG. */
+function gestionaEvento_(ctx, eventoId) {
+  return ctx.esAdmin || (!CONFIG.ADMIN_EVENTO_SOLO_CONSULTA && esAdminEvento_(ctx, eventoId));
+}
+
+const SOLO_CONSULTA_ = 'Su acceso a este evento es solo de consulta. Pídaselo al administrador general.';
+
+function requireGestion_(ctx, eventoId) {
+  requireAdminEvento_(ctx, eventoId);
+  if (!gestionaEvento_(ctx, eventoId)) throw new AppError(SOLO_CONSULTA_, 'FORBIDDEN');
+}
+
+/** Para escribir en un bar: su cajera o quien maneja el evento. Para solo leer, requireAccesoBar_. */
+function requireOperarBar_(ctx, barId) {
+  const bar = requireAccesoBar_(ctx, barId);
+  if (ctx.cajeraBares.indexOf(bar.id) === -1 && !gestionaEvento_(ctx, bar.evento_id)) throw new AppError(SOLO_CONSULTA_, 'FORBIDDEN');
+  return bar;
+}
+
+/** Devuelve el bar si el usuario es cajera de ese bar o admin de su evento (solo para LEER). */
 function requireAccesoBar_(ctx, barId) {
   const bar = Db.byId('Bares', barId);
   if (!bar) throw new AppError('Bar no encontrado.', 'NOT_FOUND');

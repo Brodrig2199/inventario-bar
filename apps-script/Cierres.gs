@@ -304,7 +304,7 @@ function calcularCierre_(bar, d) {
 }
 
 /** Cierra el propio bar o un administrador del evento. Reabrir sigue siendo solo del admin general. */
-function barParaCierre_(ctx, barId) { return requireAccesoBar_(ctx, barId); }
+function barParaCierre_(ctx, barId) { return requireOperarBar_(ctx, barId); }
 
 /** Quita costos para quien no es admin general. */
 function sinCostos_(ctx, lineas) {
@@ -510,12 +510,12 @@ function cierreConDetalle_(c, prods) {
  * data: { bar_id, jornada_id? }  (sin jornada = la actual; con una jornada anterior = solo consulta)
  */
 function actionCierresGet_(ctx, d) {
-  const bar = barParaCierre_(ctx, d.bar_id);
+  const bar = requireAccesoBar_(ctx, d.bar_id);
   const ev = Db.byId('Eventos', bar.evento_id);
   const actual = jornadaActualId_(ev);
   const jornadaId = d.jornada_id || actual;
   const esActual = jornadaId === actual;
-  const esAdminAqui = esAdminEvento_(ctx, ev.id);
+  const esAdminAqui = esAdminEvento_(ctx, ev.id); // ve todas las jornadas
   if (!esActual && !esAdminAqui) throw new AppError('El bar solo puede ver el cierre de la jornada actual.', 'FORBIDDEN');
   const prods = {};
   Db.all('Productos').forEach(function (p) { prods[p.id] = p; });
@@ -550,6 +550,7 @@ function actionCierresGet_(ctx, d) {
       return { id: r.id, producto_id: r.producto_id, nombre: (prods[r.producto_id] || {}).nombre || r.producto_id, cantidad: Number(r.cantidad), medida: r.medida,
         equiv: Number(r.equiv), motivo: r.motivo, registrado_nombre: r.registrado_nombre, registrado_en: r.registrado_en };
     }),
+    puedeCerrar: ctx.cajeraBares.indexOf(bar.id) !== -1 || gestionaEvento_(ctx, ev.id),
     puedeReabrir: ctx.esAdmin && esActual
   };
 }

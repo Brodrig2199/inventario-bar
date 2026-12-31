@@ -162,7 +162,7 @@ function solicitudPendiente_(id) {
 function actionSolicitudesDespachar_(ctx, d) {
   return withLock_(function () {
     const s = solicitudPendiente_(d.id);
-    requireAdminEvento_(ctx, s.evento_id);
+    requireGestion_(ctx, s.evento_id);
     if (Db.headers('Solicitudes').indexOf('recibido_en') === -1) throw new AppError('Faltan columnas en Solicitudes. Ejecute setup() en Apps Script.', 'CONFIG');
     const o = barOperable_(s.bar_id);
     const lineas = Db.all('SolicitudDetalle').filter(function (x) { return x.solicitud_id === s.id; });
@@ -204,7 +204,7 @@ function actionSolicitudesRecibir_(ctx, d) {
   return withLock_(function () {
     const s = Db.byId('Solicitudes', d.id);
     if (!s) throw new AppError('Solicitud no encontrada.', 'NOT_FOUND');
-    requireAccesoBar_(ctx, s.bar_id);
+    requireOperarBar_(ctx, s.bar_id);
     if (s.estado === 'RECIBIDA') throw new AppError('Este envío ya lo confirmó ' + s.recibido_nombre + '.', 'YA_ATENDIDA');
     if (s.estado !== 'EN_CAMINO') throw new AppError('Esta solicitud no está en camino.', 'VALIDATION');
     Db.update('Solicitudes', s, {
@@ -220,12 +220,12 @@ function actionSolicitudesRecibir_(ctx, d) {
 function actionSolicitudesRechazar_(ctx, d) {
   return withLock_(function () {
     const s = solicitudPendiente_(d.id);
-    requireAdminEvento_(ctx, s.evento_id);
+    requireGestion_(ctx, s.evento_id);
     Db.update('Solicitudes', s, {
       estado: 'RECHAZADA', atendido_por: ctx.email, atendido_nombre: ctx.nombre, atendido_en: nowStr_(),
       motivo_rechazo: String(d.motivo || '').trim().slice(0, 300)
     });
-    avisar_(ctx, { bar_id: s.bar_id }, { titulo: '✖ Pedido rechazado', texto: s.motivo_rechazo || 'Hable con el administrador del evento.', url: '#/bar/' + s.bar_id + '/solicitudes', tag: s.id });
+    avisar_(ctx, { bar_id: s.bar_id }, { titulo: '✖ Pedido rechazado', texto: s.motivo_rechazo || 'Hable con el administrador.', url: '#/bar/' + s.bar_id + '/solicitudes', tag: s.id });
     bumpVersion_(s.evento_id);
     return { id: s.id, estado: 'RECHAZADA' };
   });

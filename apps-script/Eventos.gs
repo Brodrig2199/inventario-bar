@@ -84,8 +84,9 @@ function actionEventosGet_(ctx, d) {
         cerrado_nombre: c.cerrado_nombre, cerrado_en: c.cerrado_en } : null;
       return o;
     });
-  // El código de acceso lo ven los administradores de ESTE evento (requireAdminEvento_ arriba); cambiarlo es solo del general
-  bares.forEach(function (o) { o.codigo = codigoDe_(Db.byId('Bares', o.id)); });
+  // El código abre el bar y deja pedir, transferir y cerrar: quien solo consulta no lo recibe. Cambiarlo es solo del general
+  const gestiona = gestionaEvento_(ctx, ev.id);
+  bares.forEach(function (o) { if (gestiona) o.codigo = codigoDe_(Db.byId('Bares', o.id)); else delete o.codigo; });
   const jActual = Db.byId('Jornadas', jornadaActualId_(ev));
   const out = {
     evento: limpio_(ev),
@@ -214,7 +215,7 @@ function actionBaresSave_(ctx, d) {
  * No quita: para eso está bares.delete. data: { evento_id, total }
  */
 function actionBaresCantidad_(ctx, d) {
-  requireAdminEvento_(ctx, d.evento_id);
+  requireGestion_(ctx, d.evento_id);
   return withLock_(function () {
     const ev = Db.byId('Eventos', d.evento_id);
     if (!ev) throw new AppError('Evento no encontrado.', 'NOT_FOUND');
@@ -254,7 +255,7 @@ function actionBaresDelete_(ctx, d) {
   return withLock_(function () {
     const bar = Db.byId('Bares', d.id);
     if (!bar) throw new AppError('Bar no encontrado.', 'NOT_FOUND');
-    requireAdminEvento_(ctx, bar.evento_id);
+    requireGestion_(ctx, bar.evento_id);
     if (baresUsados_()[bar.id]) throw new AppError('No se puede eliminar: el bar ya tiene inventario o solicitudes registradas.', 'VALIDATION');
     const now = nowStr_();
     Db.all('Asignaciones').forEach(function (a) {

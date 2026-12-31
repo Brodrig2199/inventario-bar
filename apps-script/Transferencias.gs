@@ -70,7 +70,7 @@ function actionTransferenciasCrear_(ctx, d) {
   return withLock_(function () {
     const modo = String(d.modo || 'ENVIAR').toUpperCase();
     // Pedir lo hace solo el propio bar; enviar, también un administrador del evento
-    const mio = modo === 'ENVIAR' ? requireAccesoBar_(ctx, d.bar_id) : requireCajera_(ctx, d.bar_id);
+    const mio = modo === 'ENVIAR' ? requireOperarBar_(ctx, d.bar_id) : requireCajera_(ctx, d.bar_id);
     const o = barOperable_(mio.id);
     const otro = Db.byId('Bares', d.otro_bar_id);
     if (!otro || otro.evento_id !== mio.evento_id) throw new AppError('Elija otro bar de este evento.', 'VALIDATION');
@@ -121,7 +121,7 @@ function validarMaximo_(p, c, max, origen) {
 function actionTransferenciasConfirmar_(ctx, d) {
   return withLock_(function () {
     const t = transferenciaPendiente_(d.id);
-    if (!esAdminEvento_(ctx, t.evento_id)) requireCajera_(ctx, barQueConfirma_(t));
+    if (!gestionaEvento_(ctx, t.evento_id)) requireCajera_(ctx, barQueConfirma_(t));
     const a = barOperable_(t.bar_origen_id);
     const b = barOperable_(t.bar_destino_id);
     const max = maximoSalidaBar_(a.bar.id, jornadaActualId_(a.ev), false);
@@ -147,7 +147,7 @@ function actionTransferenciasConfirmar_(ctx, d) {
 function actionTransferenciasRechazar_(ctx, d) {
   return withLock_(function () {
     const t = transferenciaPendiente_(d.id);
-    if (!esAdminEvento_(ctx, t.evento_id)) requireCajera_(ctx, barQueConfirma_(t));
+    if (!gestionaEvento_(ctx, t.evento_id)) requireCajera_(ctx, barQueConfirma_(t));
     Db.update('Transferencias', t, {
       estado: 'RECHAZADA', atendido_por: ctx.email, atendido_nombre: ctx.nombre, atendido_en: nowStr_(), motivo_rechazo: textoLibre_(d.motivo, 300)
     });
@@ -158,7 +158,7 @@ function actionTransferenciasRechazar_(ctx, d) {
 
 /** El bar que la inició, o el administrador que la registró. */
 function puedeCancelarTransferencia_(ctx, t) {
-  return ctx.cajeraBares.indexOf(barQueInicia_(t)) !== -1 || (t.creado_por === ctx.email && esAdminEvento_(ctx, t.evento_id));
+  return ctx.cajeraBares.indexOf(barQueInicia_(t)) !== -1 || (t.creado_por === ctx.email && gestionaEvento_(ctx, t.evento_id));
 }
 
 /** Quien la inició se arrepiente mientras sigue pendiente. data: { id } */
@@ -193,7 +193,7 @@ function actionTransferenciasListar_(ctx, d) {
     o.origen = (bares[t.bar_origen_id] || {}).nombre || t.bar_origen_id;
     o.destino = (bares[t.bar_destino_id] || {}).nombre || t.bar_destino_id;
     o.confirma = (bares[barQueConfirma_(t)] || {}).nombre || '';
-    o.puedeConfirmar = t.estado === 'PENDIENTE' && (esAdminEvento_(ctx, ev.id) || ctx.cajeraBares.indexOf(barQueConfirma_(t)) !== -1);
+    o.puedeConfirmar = t.estado === 'PENDIENTE' && (gestionaEvento_(ctx, ev.id) || ctx.cajeraBares.indexOf(barQueConfirma_(t)) !== -1);
     o.puedeCancelar = t.estado === 'PENDIENTE' && puedeCancelarTransferencia_(ctx, t);
     o.items = [];
     return o;

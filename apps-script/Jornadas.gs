@@ -116,7 +116,7 @@ function actionJornadasSave_(ctx, d) {
  * data: { evento_id, nombre?, fecha?, turno? }  (si no viene nombre, se arma con la fecha y el turno)
  */
 function actionJornadasAvanzar_(ctx, d) {
-  requireAdminEvento_(ctx, d.evento_id);
+  requireGestion_(ctx, d.evento_id);
   return withLock_(function () {
     const ev = Db.byId('Eventos', d.evento_id);
     if (!ev || ev.estado === 'FINALIZADO') throw new AppError('El evento está finalizado.', 'VALIDATION');

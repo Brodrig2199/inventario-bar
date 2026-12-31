@@ -45,7 +45,7 @@ function actionMermasCrear_(ctx, d) { return registrarSalidaBar_(ctx, d, true); 
 
 function registrarSalidaBar_(ctx, d, merma) {
   return withLock_(function () {
-    const bar = requireAccesoBar_(ctx, d.bar_id);
+    const bar = requireOperarBar_(ctx, d.bar_id);
     const o = barOperable_(bar.id);
     const motivo = motivoObligatorio_(d.motivo, merma ? 'Escriba qué pasó con la merma. Es obligatorio.' : 'Escriba el motivo de la regalía. Es obligatorio.');
     const p = Db.byId('Productos', d.producto_id);
@@ -80,7 +80,7 @@ function actionRegaliasAnular_(ctx, d) {
   return withLock_(function () {
     const r = Db.byId('Regalias', d.id);
     if (!r) throw new AppError('Registro no encontrado.', 'NOT_FOUND');
-    const bar = requireAccesoBar_(ctx, r.bar_id);
+    const bar = requireOperarBar_(ctx, r.bar_id);
     const o = barOperable_(bar.id);
     if (r.estado !== 'ACTIVA') throw new AppError('Este registro ya fue anulado.', 'VALIDATION');
     if (r.jornada_id !== jornadaActualId_(o.ev)) throw new AppError('Este registro es de una jornada anterior.', 'VALIDATION');
