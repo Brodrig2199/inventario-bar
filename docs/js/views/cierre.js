@@ -183,7 +183,8 @@ function devolucionHtml(c) {
 
 /* ======================= Vista ======================= */
 
-export function vistaCierre(state, barId) {
+/** admin = false: lo abre el propio bar. */
+export function vistaCierre(state, barId, admin = true) {
   document.getElementById('ctx-label').textContent = 'Cierre de bar';
   const vacioCaja = () => ({ fondo: '', efectivo: '', desglose: {}, tarjeta: '', yappy: '', movil_pago: '', gastos: [] });
   const v = { data: null, entregado: [], prods: {}, conteo: {}, consumos: [], caja: vacioCaja(), obs: '', jornadaSel: '' };
@@ -202,6 +203,8 @@ export function vistaCierre(state, barId) {
         call('productos.list', { incluirInactivos: true })
       ]);
       v.data = g;
+      // El inicio del bar usa este estado: que no espere al próximo aviso del servidor
+      if (!g.jornada || g.jornada.actual) state.me.eventos.forEach(e => e.bares.forEach(b => { if (b.id === barId) b.estado = g.bar.estado; }));
       v.entregado = ib.productos.filter(p => p.total > 0);
       v.prods = Object.fromEntries(ps.map(p => [p.id, p]));
       v.servicios = ps.filter(p => p.tipo === 'SERVICIO' && p.activo);
@@ -223,7 +226,7 @@ export function vistaCierre(state, barId) {
     }
   }
 
-  const volver = () => `<a class="back-link" href="#/evento/${esc(v.data.evento.id)}">‹ ${esc(v.data.evento.nombre)}</a>`;
+  const volver = () => (admin ? `<a class="back-link" href="#/evento/${esc(v.data.evento.id)}">‹ ${esc(v.data.evento.nombre)}</a>` : `<a class="back-link" href="#/bar/${esc(barId)}">‹ ${esc(v.data.bar.nombre)}</a>`);
   const jornadaTxt = () => (v.data.jornada ? ` · ${esc(v.data.jornada.nombre)}` : '');
   const selectorJornada = () => (v.data.jornadas || []).length > 1 ? `
     <label class="selector-jornada no-print">Jornada
@@ -240,10 +243,10 @@ export function vistaCierre(state, barId) {
         <div><h1>Cerrar ${esc(g.bar.nombre)}</h1><p class="muted">${esc(g.evento.nombre)}${jornadaTxt() || ' · ' + fmtFecha(g.evento.fecha)}</p></div>
         <div>${badge(g.bar.estado)} ${selectorJornada()}</div>
       </div>
-      ${g.solicitudes_pendientes ? `<p class="alert alert-warn">Hay ${g.solicitudes_pendientes} solicitud(es) pendiente(s) de este bar. Despáchelas o rechácelas antes de cerrar.</p>` : ''}
+      ${g.solicitudes_pendientes ? `<p class="alert alert-warn">Hay ${g.solicitudes_pendientes} solicitud(es) pendiente(s) de este bar. ${admin ? 'Despáchelas o rechácelas antes de cerrar.' : `Cancélelas en <a href="#/bar/${esc(barId)}/solicitudes">Mis solicitudes</a> o espere a que el administrador las atienda.`}</p>` : ''}
 
-      ${g.envios_en_camino ? `<p class="alert alert-warn">Hay ${g.envios_en_camino} envío(s) en camino que este bar no ha confirmado. Márquelos como recibidos en el <a href="#/evento/${esc(g.evento.id)}">panel del evento</a> antes de cerrar.</p>` : ''}
-      ${g.transferencias_pendientes ? `<p class="alert alert-warn">Hay ${g.transferencias_pendientes} transferencia(s) con otro bar sin confirmar. Confírmelas o rechácelas en el <a href="#/evento/${esc(g.evento.id)}">panel del evento</a> antes de cerrar.</p>` : ''}
+      ${g.envios_en_camino ? `<p class="alert alert-warn">Hay ${g.envios_en_camino} envío(s) en camino que este bar no ha confirmado. Márquelos como recibidos en ${admin ? `el <a href="#/evento/${esc(g.evento.id)}">panel del evento</a>` : `el <a href="#/bar/${esc(barId)}">inicio de su bar</a>`} antes de cerrar.</p>` : ''}
+      ${g.transferencias_pendientes ? `<p class="alert alert-warn">Hay ${g.transferencias_pendientes} transferencia(s) con otro bar sin confirmar. ${admin ? `Confírmelas o rechácelas en el <a href="#/evento/${esc(g.evento.id)}">panel del evento</a>` : `Resuélvalas en <a href="#/bar/${esc(barId)}/transferencias">Transferencias</a>`} antes de cerrar.</p>` : ''}
 
       <h2>1. Conteo de lo devuelto</h2>
       <p class="muted" style="margin-top:-.4rem">Escriba cajas, unidades sueltas o las dos. Para botellas: las cerradas y, por cada abierta, cuánto le queda. <strong>Merma</strong> = rotura o derrame.</p>
@@ -548,7 +551,7 @@ export function vistaCierre(state, barId) {
         <div class="tabla-wrap">${pv.lineas.length ? tablaCierre(pv.lineas) : '<div class="tabla-vacia">Sin productos.</div>'}</div>
         ${tablaConsumos(pv.consumos)}
         ${cajaHtml(pv)}
-        <p class="alert alert-warn">Lo devuelto vuelve al depósito y el bar queda <strong>bloqueado</strong>. Solo el administrador general puede reabrirlo.</p>`,
+        <p class="alert alert-warn">Lo devuelto vuelve al depósito y el bar queda <strong>bloqueado</strong>. Solo el administrador general puede reabrirlo.${admin ? '' : ' Ya no podrá pedir, transferir ni registrar nada más.'}</p>`,
       submit: 'Confirmar cierre',
       async onSubmit() {
         await call('cierres.confirmar', datos);

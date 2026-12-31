@@ -333,7 +333,7 @@ Todo esto lo hace el **admin general** desde *Administración → Eventos y bare
 
 > **Actualización:** después de pegar `Cierres.gs` y los `Db.gs`, `Eventos.gs` y `Main.gs` nuevos, ejecute otra vez **`setup()`**. Agrega la columna `cierre_consumo_id` a `BotellasAbiertas`.
 
-**Cierre (admin del evento o admin general):** panel del evento → *Cerrar bar*.
+**Cierre (el propio bar, el admin del evento o el admin general):** pantalla del bar → *Cerrar mi bar*, o panel del evento → *Cerrar bar*. Cada bar cierra solo el suyo y ve solo la jornada actual, sin costos. Reabrir sigue siendo del admin general.
 - Por producto se cuenta lo **devuelto**:
   - Por unidad: cantidad devuelta.
   - Por botella: cerradas devueltas y *+ Botella abierta* por cada abierta, con ¼ ½ ¾, *Vacía* o un decimal.

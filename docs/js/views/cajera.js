@@ -119,6 +119,9 @@ export function vistaBar(state, ev, bar) {
         <button class="accion" id="entregado">
           <span>📦</span><strong>Lo entregado</strong><small>Inventario recibido en este bar</small>
         </button>
+        <a class="accion" href="#/cierre/${esc(bar.id)}">
+          <span>🔒</span><strong>${cerrado ? 'Ver mi cierre' : 'Cerrar mi bar'}</strong><small>${cerrado ? 'Lo que se contó y se devolvió' : 'Contar lo que sobró y cuadrar la caja'}</small>
+        </a>
       </div>
       <label class="switch" style="margin-top:1rem"><input type="checkbox" id="sonido" ${sonidoActivo() ? 'checked' : ''}><span>🔔 Avisarme con sonido</span></label>
     </section>`);

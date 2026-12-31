@@ -303,12 +303,8 @@ function calcularCierre_(bar, d) {
   };
 }
 
-function barParaCierre_(ctx, barId) {
-  const bar = Db.byId('Bares', barId);
-  if (!bar) throw new AppError('Bar no encontrado.', 'NOT_FOUND');
-  requireAdminEvento_(ctx, bar.evento_id);
-  return bar;
-}
+/** Cierra el propio bar o un administrador del evento. Reabrir sigue siendo solo del admin general. */
+function barParaCierre_(ctx, barId) { return requireAccesoBar_(ctx, barId); }
 
 /** Quita costos para quien no es admin general. */
 function sinCostos_(ctx, lineas) {
@@ -510,7 +506,7 @@ function cierreConDetalle_(c, prods) {
 }
 
 /**
- * Cierre vigente + historial de versiones de un bar. Admins del evento.
+ * Cierre vigente + historial de versiones de un bar. Admins del evento, o el propio bar (solo la jornada actual).
  * data: { bar_id, jornada_id? }  (sin jornada = la actual; con una jornada anterior = solo consulta)
  */
 function actionCierresGet_(ctx, d) {
@@ -519,6 +515,8 @@ function actionCierresGet_(ctx, d) {
   const actual = jornadaActualId_(ev);
   const jornadaId = d.jornada_id || actual;
   const esActual = jornadaId === actual;
+  const esAdminAqui = esAdminEvento_(ctx, ev.id);
+  if (!esActual && !esAdminAqui) throw new AppError('El bar solo puede ver el cierre de la jornada actual.', 'FORBIDDEN');
   const prods = {};
   Db.all('Productos').forEach(function (p) { prods[p.id] = p; });
   const delBar = Db.all('Cierres').filter(function (c) { return c.bar_id === bar.id; });
@@ -526,7 +524,7 @@ function actionCierresGet_(ctx, d) {
     .sort(function (a, b) { return Number(b.version) - Number(a.version); });
   const conCierre = {};
   delBar.forEach(function (c) { if (c.estado === 'VIGENTE') conCierre[c.jornada_id] = Number(c.total_venta || 0); });
-  const jornadas = Db.all('Jornadas').filter(function (j) { return j.evento_id === ev.id; })
+  const jornadas = Db.all('Jornadas').filter(function (j) { return j.evento_id === ev.id && (esAdminAqui || j.id === actual); })
     .sort(function (a, b) { return Number(a.orden) - Number(b.orden); })
     .map(function (j) { return { id: j.id, nombre: j.nombre, actual: j.id === actual, total_venta: j.id in conCierre ? conCierre[j.id] : null }; });
   const vigenteRow = esActual
