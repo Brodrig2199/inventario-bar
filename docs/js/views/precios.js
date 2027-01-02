@@ -1,7 +1,7 @@
 // Precios de venta del evento y excepciones por bar (solo admin general).
 // Campo vacío = hereda (el bar hereda del evento; el evento hereda del precio base del producto).
 import { call } from '../api.js';
-import { $, $$, esc, render, toast, conBoton } from '../ui.js';
+import { $, $$, esc, render, toast, conBoton, modal, fmtMoney } from '../ui.js';
 
 export function vistaPrecios(state, eventoId) {
   document.getElementById('ctx-label').textContent = 'Precios del evento';
@@ -31,7 +31,7 @@ export function vistaPrecios(state, eventoId) {
     const lista = d.productos.filter(p => !q || `${p.nombre} ${p.categoria}`.toLowerCase().includes(q));
     $('#pg').innerHTML = `
       <a class="back-link" href="#/eventos/${esc(eventoId)}">‹ ${esc(d.evento.nombre)}</a>
-      <div class="page-head"><h1>Precios de venta</h1></div>
+      <div class="page-head"><h1>Precios de venta</h1><button class="btn" id="corregir">Corregir cierres ya hechos</button></div>
       <div class="toolbar">
         <select id="bar" aria-label="Aplicar a" style="width:auto;min-width:220px">
           <option value="">Todo el evento</option>
@@ -84,7 +84,45 @@ export function vistaPrecios(state, eventoId) {
     $('#pie').textContent = `${n} producto(s) con cambios`;
     $('#guardar').disabled = false;
   });
+  /** Un bar cerró con un precio equivocado: se recalcula el dinero con el precio de ahora, sin reabrir ni volver a contar. */
+  async function corregirCierres() {
+    if (!$('#guardar').disabled) return toast('Primero guarde los precios.', 'warn');
+    let r;
+    try { r = await call('precios.corregir', { evento_id: eventoId }); } catch (err) { return toast(err.message, 'err', 6000); }
+    if (!r.productos.length) {
+      return toast(r.n_cierres ? 'Los cierres ya tienen estos precios. Si hay uno mal, cámbielo aquí, guarde y vuelva a tocar este botón.' : 'Este evento no tiene bares cerrados.', 'warn', 8000);
+    }
+    const precio = (x, p) => `${fmtMoney(x.precio)}${x.de_a > 1 ? ` por ${x.de_a}` : ''}${p.tipo === 'BOTELLA' ? ' el trago' : ''}${p.tipo === 'BOTELLA' && x.botella !== null ? ` / ${fmtMoney(x.botella)} la botella` : ''}`;
+    const marcados = f => r.productos.filter(p => f.querySelector(`[data-corr="${CSS.escape(p.id)}"]`).checked);
+    const despues = f => Math.round((r.venta_antes + marcados(f).reduce((s, p) => s + p.diferencia, 0)) * 100) / 100;
+    let form;
+    modal({
+      titulo: 'Corregir cierres ya hechos',
+      html: `
+        <p>Estos productos se cerraron con un precio distinto al de ahora. Marque <strong>solo</strong> los que estaban mal:</p>
+        ${r.productos.map(p => `<label class="switch" style="display:flex;margin-bottom:.5rem"><input type="checkbox" data-corr="${esc(p.id)}" ${r.productos.length === 1 ? 'checked' : ''}>
+          <span><strong>${esc(p.nombre)}</strong><br><small class="muted">${p.antes.map(x => precio(x, p)).join(', ')} → ${p.despues.map(x => precio(x, p)).join(', ')} · venta ${p.diferencia < 0 ? '−' : '+'}${fmtMoney(Math.abs(p.diferencia))}</small></span></label>`).join('')}
+        <p>Venta del evento: ${fmtMoney(r.venta_antes)} → <strong id="corr-total"></strong></p>
+        <p class="hint">Cambia el dinero de los cierres, también el faltante o sobrante de caja. No cambia cantidades, depósito ni lo que se reportó en caja.</p>
+        <label class="field"><span>Motivo (obligatorio)</span><input name="motivo" required maxlength="200" placeholder="Ej. precio mal puesto"></label>`,
+      submit: 'Corregir',
+      onOpen(f) {
+        form = f;
+        const pinta = () => { $('#corr-total').textContent = fmtMoney(despues(form)); };
+        f.addEventListener('change', pinta);
+        pinta();
+      },
+      async onSubmit(x) {
+        const ps = marcados(form);
+        if (!ps.length) throw new Error('Marque al menos un producto.');
+        const c = await call('precios.corregir', { evento_id: eventoId, aplicar: true, producto_ids: ps.map(p => p.id), motivo: x.motivo, esperado: despues(form) });
+        toast(`Corregido: ${c.cierres.length} cierre(s). Venta ${fmtMoney(c.venta_antes)} → ${fmtMoney(c.venta_despues)}. Ya puede generar el informe de nuevo.`, 'ok', 9000);
+      }
+    });
+  }
+
   pg.addEventListener('click', async e => {
+    if (e.target.id === 'corregir') return conBoton(e.target, corregirCierres);
     if (e.target.id !== 'guardar') return;
     const items = $$('tr.sucio', pg).map(tr => {
       const it = { producto_id: tr.dataset.id };

@@ -267,6 +267,7 @@ Respuesta: `{ "ok": true, "data": … }` o `{ "ok": false, "error": "mensaje", "
 | `cierres.get` | 5 | Cierre vigente con detalle + versiones anteriores anuladas |
 | `reportes.ventas` | 5 | `{evento_id?, desde?, hasta?}` → totales, `porEvento`, `porBar`, `porProducto` (solo cierres vigentes) |
 | `precios.get` | 6 | Solo admin general: `{evento_id, bar_id?}` → por producto, el precio heredado y el propio de ese nivel |
+| `precios.corregir` | 6 | Solo admin general: recalcula el dinero de los cierres vigentes del evento con los precios actuales. Sin `aplicar` muestra qué cambiaría; para guardar `{evento_id, aplicar:true, producto_ids, motivo}`. No toca cantidades ni depósito; queda en Bitacora. Pantalla: evento → *Precios* → *Corregir cierres ya hechos* |
 | `precios.save` | 6 | `{evento_id, bar_id?, items:[{producto_id, precio_unidad, unidades_por_venta, precio_trago, precio_botella}]}`. Vacío = hereda |
 | `jornadas.list` | 8 | Admin del evento: `{evento_id}` → jornadas (la actual marcada) |
 | `jornadas.save` | 8 | Admin general: renombrar o cambiar fecha/turno `{id, nombre, fecha, turno}` |
